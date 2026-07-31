@@ -7,7 +7,6 @@ set(SAMPLE_INCLUDES
     ${MLIR_INCLUDES}
     ${MIDDLEWARE_INCLUDES}
     ${FBANK_INCLUDES}
-    ${SQLITE3_INCLUDES}
     ${REPO_DIR}/include
     ${REPO_DIR}/include/framework
     ${REPO_DIR}/include/components
@@ -48,23 +47,22 @@ endif()
 include_directories(${SAMPLE_INCLUDES})
 
 file(GLOB SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/*.c)
-file(GLOB APP_SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/app/*.c)
-list(APPEND SAMPLE_SRC_FILES ${APP_SAMPLE_SRC_FILES})
-
-
-
-if(NOT ${CVI_PLATFORM} STREQUAL "CV181X" AND NOT ${CVI_PLATFORM} STREQUAL "CV184X" AND NOT ${CVI_PLATFORM} STREQUAL "88a2")
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_motion_detection.c)
+if(${CVI_PLATFORM} STREQUAL "CV180X" OR
+   ${CVI_PLATFORM} STREQUAL "CV181X" OR
+   ${CVI_PLATFORM} STREQUAL "CV182X" OR
+   ${CVI_PLATFORM} STREQUAL "CV183X" OR
+   ${CVI_PLATFORM} STREQUAL "CV184X" OR
+   ${CVI_PLATFORM} STREQUAL "SOPHON")
+  file(GLOB APP_SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/app/*.c)
+  list(APPEND SAMPLE_SRC_FILES ${APP_SAMPLE_SRC_FILES})
 endif()
 
-if(${CVI_PLATFORM} STREQUAL "88a2" OR ${CVI_PLATFORM} STREQUAL "CMODEL_CV181X" OR ${CVI_PLATFORM} STREQUAL "CV180X")
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_single_object_tracking.c)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_mp4_single_object_tracking.c)
+if(NOT ${CVI_PLATFORM} STREQUAL "CV181X" AND NOT ${CVI_PLATFORM} STREQUAL "CV184X" AND NOT ${CVI_PLATFORM} STREQUAL "SOPHON")
+  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_motion_detection.c)
 endif()
 
 if(${CVI_PLATFORM} STREQUAL "CMODEL_CV181X" OR ${CVI_PLATFORM} STREQUAL "CMODEL_CV184X")
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_llm_api.c)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_sqlite_test.c)
 endif()
 list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_llm_api.c)
 list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_api_client.c)
@@ -75,8 +73,6 @@ if (NOT ("${CVI_PLATFORM}" STREQUAL "CV180X") AND
     NOT ("${CVI_PLATFORM}" STREQUAL "CV183X") AND
     NOT ("${CVI_PLATFORM}" STREQUAL "CV184X"))
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_microphone_asr.c)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_microphone_vad_asr.c)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_microphone_command.c)
 endif()
 
 message(STATUS "SAMPLE_SRC_FILES:${SAMPLE_SRC_FILES}")
@@ -84,29 +80,13 @@ message(STATUS "SAMPLE_SRC_FILES:${SAMPLE_SRC_FILES}")
 foreach (fname ${SAMPLE_SRC_FILES})
   set(EXAMPLE_SRC_FILES ${EXAMPLE_SRC_FILES} ${fname})
   get_filename_component(name ${fname} NAME_WE)
-
-  string(FIND "${name}" "_asr" pos)
-  if(pos GREATER_EQUAL 0 AND DEFINED ENABLE_SPEECH_RECOGNITION AND NOT ENABLE_SPEECH_RECOGNITION)
-    continue()
-  endif()
-
-  string(FIND "${name}" "_vad" pos)
-  if(pos GREATER_EQUAL 0 AND DEFINED ENABLE_SPEECH_RECOGNITION AND NOT ENABLE_SPEECH_RECOGNITION)
-    continue()
-  endif()
-
-  string(FIND "${fname}" "app" pos)
-  if(pos GREATER_EQUAL 0 AND DEFINED ENABLE_APP_PIPELINE AND NOT ENABLE_APP_PIPELINE)
-    continue()
-  endif()
-
   add_executable(${name} ${fname})
 
   # 默认只链接核心库，避免不必要的网络依赖
   set(SAMPLE_LIBS ${CORE_LIBS} dl rt atomic m)
   
   # 只有需要网络功能的应用才链接网络相关库
-  if(name MATCHES "llm_api" OR name MATCHES "media_analysis" OR name MATCHES "sqlite")
+  if(name STREQUAL "sample_llm_api")
     set(SAMPLE_LIBS ${EX_LIBS} ${CORE_LIBS} dl rt atomic m)
     message(STATUS "SAMPLE_LIBS:${SAMPLE_LIBS} for ${name}")
   endif()
@@ -120,6 +100,7 @@ foreach (fname ${SAMPLE_SRC_FILES})
   endif()
 
   target_link_libraries(${name} ${SAMPLE_LIBS})
+  target_link_options(${name} PUBLIC -Wl,-rpath=/mnt/system/lib -Wl,-rpath=/mnt/system/usr/lib -Wl,-rpath=/mnt/system/usr/lib/3rd)
   #strip
   if(NOT BUILD_SHARED)
     add_custom_command(TARGET ${name} POST_BUILD

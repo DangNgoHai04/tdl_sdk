@@ -51,10 +51,6 @@ int32_t AudioClassification::onModelOpened() {
   if (image_width == 251 && hop_len_ == 128) {  // sr16k * 2s, hop_len = 128
     sample_rate_ = 16000;
     time_len_ = 2;
-  } else if (image_width == 188 &&
-             hop_len_ == 128) {  // sr8k * 3s, hop_len = 128
-    sample_rate_ = 8000;
-    time_len_ = 3;
   } else if (image_width == 63 || hop_len_ == 128) {  // sr8k * 2s
     sample_rate_ = 8000;
     time_len_ = 2;
@@ -68,8 +64,6 @@ int32_t AudioClassification::onModelOpened() {
     sample_rate_ = 16000;
     time_len_ = 3;
   }
-
-  LOGI("sample_rate:%d,time_len:%d\n", sample_rate_, time_len_);
 
   fmax_ = sample_rate_ / 2;
   int num_frames = time_len_ * sample_rate_;
@@ -90,12 +84,11 @@ int32_t AudioClassification::inference(
     int img_width = image->getWidth() / 2;  // unit: 16 bits
     int img_height = image->getHeight();
 
-    model_timer_.TicToc("runstart");
-
     // save audio to image array
     short *temp_buffer = (short *)image->getVirtualAddress()[0];
     normalizeSound(temp_buffer, img_width * img_height);
     mp_extractor_->update_data(temp_buffer, img_width * img_height);
+
     std::string input_layer = net_->getInputNames()[0];
 
     const TensorInfo &tinfo = net_->getTensorInfo(input_layer);
@@ -111,15 +104,15 @@ int32_t AudioClassification::inference(
                                             input_ptr, int(tinfo.tensor_elem),
                                             tinfo.qscale, fix_);
     }
-    model_timer_.TicToc("preprocess");
+
     net_->updateInputTensors();
     net_->forward();
-    model_timer_.TicToc("tpu");
     net_->updateOutputTensors();
     std::vector<std::shared_ptr<ModelOutputInfo>> batch_results;
+
     std::vector<std::shared_ptr<BaseImage>> batch_images = {image};
     outputParse(batch_images, batch_results);
-    model_timer_.TicToc("post");
+
     out_datas.insert(out_datas.end(), batch_results.begin(),
                      batch_results.end());
   }

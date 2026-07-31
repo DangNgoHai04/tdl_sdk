@@ -1,20 +1,19 @@
 #ifndef VPSS_IMAGE_H
 #define VPSS_IMAGE_H
 
-#include <cvi_comm_vpss.h>
-#include <cvi_errno.h>
-#include <cvi_math.h>
+#include <linux/cvi_comm_vpss.h>
+#include <linux/cvi_errno.h>
+#include <linux/cvi_math.h>
 #include <cvi_sys.h>
-#include <cvi_type.h>
+#include <linux/cvi_type.h>
 #include "image/base_image.hpp"
 
 class VPSSImage : public BaseImage {
  public:
   VPSSImage(uint32_t width, uint32_t height, ImageFormat imageFormat,
             TDLDataType pix_data_type, bool alloc_memory = false,
-            std::shared_ptr<BaseMemoryPool> memory_pool = nullptr,
-            ImageType imageType = ImageType::UNKOWN);
-  VPSSImage(const VIDEO_FRAME_INFO_S& frame, bool is_preprocessed = false);
+            std::shared_ptr<BaseMemoryPool> memory_pool = nullptr);
+  VPSSImage(const VIDEO_FRAME_INFO_S& frame);
   // VPSSImage();
   ~VPSSImage();
 
@@ -56,8 +55,7 @@ class VPSSImage : public BaseImage {
   int32_t checkToSwapRGB();
 
  private:
-  int32_t extractImageInfo(const VIDEO_FRAME_INFO_S& frame,
-                           bool is_preprocessed);
+  int32_t extractImageInfo(const VIDEO_FRAME_INFO_S& frame);
   int32_t initFrameInfo(uint32_t width, uint32_t height,
                         ImageFormat imageFormat, TDLDataType pix_data_type,
                         VIDEO_FRAME_INFO_S* frame);

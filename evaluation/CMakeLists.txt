@@ -27,7 +27,7 @@ file(GLOB SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/evaluator.cpp)
 if(("${CVI_PLATFORM}" STREQUAL "CV180X") OR
    ("${CVI_PLATFORM}" STREQUAL "CV181X") OR
-   ("${CVI_PLATFORM}" STREQUAL "88a2") OR
+   ("${CVI_PLATFORM}" STREQUAL "SOPHON") OR
    ("${CVI_PLATFORM}" STREQUAL "CMODEL_CV181X") OR
    ("${CVI_PLATFORM}" STREQUAL "CV184X") )
    list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/eval_tracking.cpp)
@@ -41,7 +41,7 @@ foreach (fname ${SAMPLE_SRC_FILES})
   get_filename_component(name ${fname} NAME_WE)
   add_executable(${name} ${fname} ${EVAL_SRC})
   target_link_libraries(${name} tdl_core  ${SAMPLE_LIBS} stdc++fs)
+  target_link_options(${name} PUBLIC -Wl,-rpath=/mnt/system/lib -Wl,-rpath=/mnt/system/usr/lib -Wl,-rpath=/mnt/system/usr/lib/3rd)
   install(TARGETS ${name} DESTINATION bin/eval)
 endforeach ()
 
-install(FILES eval_info.json DESTINATION bin/eval)

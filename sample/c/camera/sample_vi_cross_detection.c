@@ -8,7 +8,7 @@
 #include <unistd.h>
 
 #include <pthread.h>
-#include "cvi_comm_video.h"
+#include "linux/cvi_comm_video.h"
 #include "cvi_vi.h"
 #include "meta_visualize.h"
 #include "pthread_utils.h"
@@ -291,7 +291,7 @@ int main(int argc, char *argv[]) {
   }
 
   ret = TDL_APP_Init(tdl_handle, "cross_detection", config_file, &channel_names,
-                     &channel_size, false);
+                     &channel_size);
   if (ret != 0) {
     printf("TDL_APP_Init failed with %#x!\n", ret);
     goto exit0;

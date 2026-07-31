@@ -4,7 +4,6 @@ message(STATUS "REPO_DIR:${REPO_DIR}")
 include_directories(
                     ${REPO_DIR}/include/framework
                     ${REPO_DIR}/include/components
-                    ${REPO_DIR}/include/nn
                     )
 
 if(("${CVI_PLATFORM}" STREQUAL "BM1688") OR
@@ -25,7 +24,7 @@ elseif(("${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X"))
       )
 
 elseif(("${CVI_PLATFORM}" STREQUAL "CV184X") OR
-        ("${CVI_PLATFORM}" STREQUAL "88a2"))
+        ("${CVI_PLATFORM}" STREQUAL "SOPHON"))
   set(NET_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/net/bm168x_net.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/memory/cvi_memory_pool.cpp
                ${CMAKE_CURRENT_SOURCE_DIR}/memory/bm_memory_pool.cpp
@@ -43,7 +42,7 @@ else()
 
 endif()
 
-if("${CVI_PLATFORM}" STREQUAL "88a2" OR "${CVI_PLATFORM}" STREQUAL "CV184X")
+if("${CVI_PLATFORM}" STREQUAL "SOPHON" OR "${CVI_PLATFORM}" STREQUAL "CV184X")
   set(NET_SRCS ${NET_SRCS} ${CMAKE_CURRENT_SOURCE_DIR}/image/vpss_image.cpp
               ${CMAKE_CURRENT_SOURCE_DIR}/preprocess/vpss_preprocessor.cpp
               )
@@ -66,12 +65,11 @@ set(PROJ_SRCS
                 ${CMAKE_CURRENT_SOURCE_DIR}/utils/image_alignment.cpp
                 ${CMAKE_CURRENT_SOURCE_DIR}/utils/pose_helper.cpp
                 ${CMAKE_CURRENT_SOURCE_DIR}/utils/profiler.cpp
-                ${CMAKE_CURRENT_SOURCE_DIR}/utils/e2e_vad.cpp
                 ${CMAKE_CURRENT_SOURCE_DIR}/common/model_output_types.cpp
                 )
 
 
-if("${CVI_PLATFORM}" STREQUAL "88a2" OR 
+if("${CVI_PLATFORM}" STREQUAL "SOPHON" OR 
    "${CVI_PLATFORM}" STREQUAL "CV184X" OR 
    "${CVI_PLATFORM}" STREQUAL "CV181X" OR 
    "${CVI_PLATFORM}" STREQUAL "CV180X")

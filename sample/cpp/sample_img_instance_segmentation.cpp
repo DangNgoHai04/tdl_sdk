@@ -118,13 +118,12 @@ void visualize_object_detection(
 }
 
 int main(int argc, char **argv) {
-  if (argc != 4) {
-    printf("Usage: %s <model_id_name> <model_dir> <image_path> \n", argv[0]);
+  if (argc != 3) {
+    printf("Usage: %s <model_dir> <image_path> \n", argv[0]);
     return -1;
   }
-  std::string model_id_name = argv[1];
-  std::string model_dir = argv[2];
-  std::string image_path = argv[3];
+  std::string model_dir = argv[1];
+  std::string image_path = argv[2];
 
   std::shared_ptr<BaseImage> image1 = ImageFactory::readImage(image_path);
   if (!image1) {
@@ -135,7 +134,8 @@ int main(int argc, char **argv) {
   TDLModelFactory &model_factory = TDLModelFactory::getInstance();
   model_factory.loadModelConfig();
   model_factory.setModelDir(model_dir);
-  std::shared_ptr<BaseModel> model_od = model_factory.getModel(model_id_name);
+  std::shared_ptr<BaseModel> model_od =
+      model_factory.getModel(ModelType::YOLOV8_SEG_COCO80);
   if (!model_od) {
     printf("Failed to create model_od\n");
     return -1;
@@ -158,7 +158,7 @@ int main(int argc, char **argv) {
     if (obj_meta->box_seg.size() == 0) {
       printf("No object detected\n");
     } else {
-      cv::Mat image = cv::imread(argv[3]);
+      cv::Mat image = cv::imread(argv[2]);
       for (size_t j = 0; j < obj_meta->box_seg.size(); j++) {
         std::cout << "obj_meta_index: " << j << "  "
                   << "class: " << obj_meta->box_seg[j].class_id << "  "

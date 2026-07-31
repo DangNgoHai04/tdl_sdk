@@ -1,9 +1,7 @@
 #ifndef _RTSP_UTILS_H_
 #define _RTSP_UTILS_H_
 
-#if !defined(__BM168X__)
-#include <cvi_comm_video.h>
-#endif
+#include <linux/cvi_comm_video.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,14 +13,34 @@ extern "C" {
 
 #define QUEUE_SIZE 8
 
-#if !defined(__BM168X__)
 typedef struct {
   int32_t chn;
   PAYLOAD_TYPE_E pay_load_type;
   int32_t frame_width;
   int32_t frame_height;
 } RtspContext;
-#endif
+
+typedef enum {
+  IMAGE_GRAY = 0,
+  IMAGE_RGB_PLANAR,
+  IMAGE_RGB_PACKED,
+  IMAGE_BGR_PLANAR,
+  IMAGE_BGR_PACKED,
+  IMAGE_YUV420SP_UV,  // NV12,semi-planar,one Y plane,one interleaved UV
+                      // plane,size = width * height * 1.5
+  IMAGE_YUV420SP_VU,  // NV21,semi-planar,one Y plane,one interleaved VU
+                      // plane,size = width * height * 1.5
+  IMAGE_YUV420P_UV,   // I420,planar,one Y plane(w*h),one U
+                      // plane(w/2*h/2),one V plane(w/2*h/2),size = width *
+                      // height * 1.5
+  IMAGE_YUV420P_VU,   // YV12,size = width * height * 1.5
+  IMAGE_YUV422P_UV,   // I422_16,size = width * height * 2
+  IMAGE_YUV422P_VU,   // YV12_16,size = width * height * 2
+  IMAGE_YUV422SP_UV,  // NV16,size = width * height * 2
+  IMAGE_YUV422SP_VU,  // NV61,size = width * height * 2
+
+  TDL_IMAGE_UNKOWN
+} ImageFormatE;
 
 typedef struct {
   TDLImage queue[QUEUE_SIZE];
@@ -30,9 +48,6 @@ typedef struct {
   int rear;
   int count;
   pthread_mutex_t mutex;
-  pthread_cond_t cond_full;
-  pthread_cond_t cond_empty;
-  int to_exit;
 } ImageQueue;
 
 /**
@@ -50,13 +65,6 @@ void InitQueue(ImageQueue *q);
 void DestroyQueue(ImageQueue *q);
 
 /**
- * @brief 退出图像队列，唤醒所有等待线程
- *
- * @param q 图像队列
- */
-void ExitQueue(ImageQueue *q);
-
-/**
  * @brief 从图像队列中获取图像
  *
  * @param q 图像队列
@@ -72,14 +80,6 @@ TDLImage Image_Dequeue(ImageQueue *q);
  * @return 成功返回 0，失败返回-1
  */
 int Image_Enqueue(ImageQueue *q, TDLImage img);
-
-/**
- * @brief 获取图像队列中当前的图像数量
- *
- * @param q 图像队列
- * @return 返回队列中的图像数量
- */
-int Image_GetQueueSize(ImageQueue *q);
 
 #if !defined(__BM168X__) && !defined(__CMODEL_CV181X__)
 /**
@@ -118,6 +118,7 @@ int32_t ReleaseCameraFrame(TDLHandle handle, int chn);
  * @return 成功返回 0，失败返回-1
  */
 int32_t DestoryCamera(TDLHandle handle);
+#endif
 
 /**
  * @brief 发送图像到RTSP服务器
@@ -136,44 +137,6 @@ int32_t SendFrameRTSP(VIDEO_FRAME_INFO_S *frame, RtspContext *rtsp_context);
  * @return 成功返回 0，失败返回-1
  */
 int32_t DumpFrame(char *filename, VIDEO_FRAME_INFO_S *pstVideoFrame);
-
-#endif
-
-/**
- * @brief 获取视频文件的一帧图像
- *
- * @param handle 已初始化的 TDLHandle 对象，通过 TDL_CreateHandle 创建
- * @param video_path 视频文件路径
- * @return 返回包装的TDLImageHandle对象, 如果失败返回 NULL
- */
-TDLImage GetVideoFrame(TDLHandle handle, const char *video_path);
-
-/**
- * @brief 初始化视频保存
- *
- * @param filename 视频保存路径
- * @param image 初始图像帧，用于获取宽度和高度
- * @param fps 视频帧率
- * @return 返回视频保存上下文指针，失败返回 NULL
- */
-void *SaveVideo_Init(const char *filename, TDLImage image, int fps);
-
-/**
- * @brief 将一帧图像写入视频文件
- *
- * @param writer 视频保存上下文指针
- * @param img 图像数据
- * @return 成功返回 0，失败返回-1
- */
-int32_t SaveVideo_WriteFrame(void *writer, TDLImage img);
-
-/**
- * @brief 释放视频保存资源
- *
- * @param writer 视频保存上下文指针
- * @return 成功返回 0，失败返回-1
- */
-int32_t SaveVideo_Release(void *writer);
 
 #ifdef __cplusplus
 }

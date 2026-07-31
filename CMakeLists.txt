@@ -59,7 +59,7 @@ elseif("${CVI_PLATFORM}" STREQUAL "CV183X")
   add_definitions(-DUSE_NEON)
 elseif("${CVI_PLATFORM}" STREQUAL "CV184X")
   add_definitions(-D__CV184X__)
-elseif("${CVI_PLATFORM}" STREQUAL "88a2")
+elseif("${CVI_PLATFORM}" STREQUAL "SOPHON")
   add_definitions(-D__CV186X__)
 elseif("${CVI_PLATFORM}" STREQUAL "BM1688")
   add_definitions(-D__BM168X__)
@@ -218,10 +218,9 @@ set(FETCHCONTENT_BASE_DIR ${_deps})
 # set 3rd_party url
 set(3RD_PARTY_URL_PREFIX "ftp://${FTP_SERVER_NAME}:${FTP_SERVER_PWD}@${FTP_SERVER_IP}/sw_rls/third_party/latest")
 
-if(
-  # "${CVI_PLATFORM}" STREQUAL "BM1684X" OR
-  #  "${CVI_PLATFORM}" STREQUAL "BM1684" OR
-  #  "${CVI_PLATFORM}" STREQUAL "BM1688" OR
+if("${CVI_PLATFORM}" STREQUAL "BM1684X" OR
+   "${CVI_PLATFORM}" STREQUAL "BM1684" OR
+   "${CVI_PLATFORM}" STREQUAL "BM1688" OR
    "${CVI_PLATFORM}" STREQUAL "CMODEL_CV181X" OR
    "${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X")
   set(IS_LOCAL OFF)
@@ -239,27 +238,6 @@ set(APP_VIDEO_ENABLE OFF)
 
 set(REPO_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-
-# 解析 build_config.yaml 生成 CMake 变量
-set(BUILD_CONFIG_PATH "${CMAKE_CURRENT_SOURCE_DIR}/build_config.yaml")
-set(GENERATED_CMAKE_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_config.cmake")
-
-# 调用 Python 脚本生成配置
-execute_process(
-    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/parse_build_config.py"
-        "${BUILD_CONFIG_PATH}"
-        "${GENERATED_CMAKE_CONFIG}"
-    RESULT_VARIABLE PARSE_RESULT
-    ERROR_VARIABLE PARSE_ERROR
-)
-
-# 检查解析是否成功
-if(PARSE_RESULT OR NOT EXISTS "${GENERATED_CMAKE_CONFIG}")
-    message(FATAL_ERROR "Failed to parse build_config.yaml: ${PARSE_ERROR}")
-endif()
-
-include(${GENERATED_CMAKE_CONFIG})
-
 # Check if OpenCV exists.
 include(cmake/opencv.cmake)
 
@@ -270,16 +248,6 @@ include(cmake/mlir.cmake)
 if( NOT ("${CVI_PLATFORM}" STREQUAL "CMODEL_CV181X"))
   include(cmake/middleware.cmake)
 endif()
-
-if( "${CVI_PLATFORM}" STREQUAL "CV180X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV181X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV182X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV183X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV184X" OR
-    "${CVI_PLATFORM}" STREQUAL "88a2" )
-  include(cmake/cvi_rtsp.cmake)
-endif()
-
 
 # 3rdparty libraries
 include(cmake/thirdparty.cmake)
@@ -299,30 +267,23 @@ set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 if("${BUILD_OPTION}" STREQUAL "")
   add_subdirectory(src)
   add_subdirectory(sample)
-  if(NOT ${ENABLE_SLIM})
-    add_subdirectory(evaluation)
-    add_subdirectory(tests)
-  endif()
+  add_subdirectory(evaluation)
+  add_subdirectory(tests)
 elseif("${BUILD_OPTION}" STREQUAL "sample")
   add_subdirectory(sample)
 elseif("${BUILD_OPTION}" STREQUAL "all")
   add_subdirectory(src)
   add_subdirectory(sample)
-  if(IS_LOCAL AND NOT ${ENABLE_SLIM})
+  if(IS_LOCAL)
     add_subdirectory(tests)
   endif()
-  if(NOT ${ENABLE_SLIM})
-    add_subdirectory(evaluation)
-  endif()
+  add_subdirectory(evaluation)
 else()
   message(FATAL_ERROR "Error: BUILD_OPTION is set to an invalid value: ${BUILD_OPTION}.
                        Valid options are '', 'sample', or 'all', and 'clean'.")
 endif()
 
-install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include DESTINATION .)
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/configs DESTINATION .)
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/scripts/envsetup.sh DESTINATION scripts)
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/scripts/sample_envsetup.sh DESTINATION scripts)
 
 # Prepare clang-tidy helper info for cross-compilation
 # Write key compiler/toolchain information to build/build_info.txt for scripts/codecheck.sh

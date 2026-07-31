@@ -16,25 +16,14 @@ if(("${CVI_PLATFORM}" STREQUAL "BM1688") OR
 endif()
 if(NOT "${CVI_PLATFORM}" STREQUAL "CMODEL_CV181X" AND NOT "${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X")
   add_subdirectory(network)
-  add_subdirectory(media_analysis)
 endif()
-
-if ("${CVI_PLATFORM}" STREQUAL "CV180X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV181X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV182X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV183X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV184X" )
-  add_subdirectory(audio)
-endif()
-
 if("${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X" OR
    "${CVI_PLATFORM}" STREQUAL "CV184X")
    add_subdirectory(ive)
 endif()
-if ("${CVI_PLATFORM}" STREQUAL "CV180X" OR
-    "${CVI_PLATFORM}" STREQUAL "CV181X" OR
+if ("${CVI_PLATFORM}" STREQUAL "CV181X" OR
     "${CVI_PLATFORM}" STREQUAL "CV184X" OR
-    "${CVI_PLATFORM}" STREQUAL "88a2" OR
+    "${CVI_PLATFORM}" STREQUAL "SOPHON" OR
     "${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X")
   add_subdirectory(cv/motion_detect)
 endif()

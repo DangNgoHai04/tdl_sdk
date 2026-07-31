@@ -248,18 +248,6 @@
        _ZIPFORMER_JOINER
      - zipformer语音识别joiner模型
 
-人声检测类模型列表
-~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. list-table::
-   :widths: 10 9
-
-   * - 模型名称
-     - 注释
-
-   * - TDL_MODEL_VAD_FSMN 
-     - Fsmn人声检测模型
-
 分割类模型列表
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -268,9 +256,6 @@
 
    * - TDL_MODEL_YOLOV8_SEG_COCO80
      - YOLOv8 COCO80分割模型
-
-   * - TDL_MODEL_FASTSAM_SEG
-     - FastSAM分割模型
 
    * - TDL_MODEL_SEG_PERSON_FACE_VEHICLE
      - 人、脸与车辆分割模型 (0:背景, 1:人, 2:脸, 3:车辆, 4:车牌)
@@ -301,18 +286,6 @@
 
    * - TDL_MODEL_FEATURE_BMFACE_R50
      - ResNet50 512维特征提取模型
-
-深度估计类模型列表
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. list-table::
-   :widths: 10 9
-
-   * - 模型名称
-     - 注释
-
-   * - TDL_MODEL_DEPTH_ESTIMATION_STEREO 
-     - 立体深度估计模型
 
 结构体参考
 ================
@@ -1082,7 +1055,7 @@ TDLDepthLogits
   typedef struct {
     int w;
     int h;
-    float *logits;
+    int8_t *int_logits;
   } TDLDepthLogits;
 
 【成员】
@@ -1099,43 +1072,9 @@ TDLDepthLogits
    * - h
      - 图像的高度
 
-   * - logits
+   * - int_logits
      - 深度估计信息
   
-TDLTrackerInfo
-~~~~~~~~~~~~~~~~~~~~~~
-
-【说明】
-
-追踪目标信息
-
-【定义】
-
-.. code-block:: c
-
-  typedef struct {
-    uint64_t id;
-    float score;
-    TDLBox bbox;
-  } TDLTrackerInfo;
-
-【成员】
-
-.. list-table::
-   :widths: 1 1
-
-   * - 数据类型枚举类
-     - 注释
-
-   * - id
-     - 追踪目标的id
-
-   * - score
-     - 追踪目标的分数
-
-   * - bbox
-     - 追踪目标的box
-
 TDLTracker
 ~~~~~~~~~~~~~~~
 
@@ -1149,8 +1088,9 @@ TDLTracker
 
   typedef struct {
     uint32_t size;
+    uint64_t id;
+    TDLBox bbox;
     int out_num;
-    TDLTrackerInfo *info;
   } TDLTracker;
 
 【成员】
@@ -1163,12 +1103,15 @@ TDLTracker
 
    * - size
      - 追踪目标的个数
+  
+   * - id
+     - 追踪目标的id
+
+   * - bbox
+     - 追踪目标的box
 
    * - out_num
-     - 追踪目标输出的个数
-
-   * - info
-     - 追踪目标信息
+     - 追踪目标的小时次数
 
 TDLText
 ~~~~~~~~~~~~~~~
@@ -1199,79 +1142,6 @@ TDLText
   
    * - text_info
      - 文本识别的信息
-
-TDLVadSegment
-~~~~~~~~~~~~~~~
-
-【说明】
-
-人声检测语音段
-
-【定义】
-
-.. code-block:: c
-
-  typedef struct {
-    int32_t start_ms;
-    int32_t end_ms;
-  } TDLVadSegment;
-
-【成员】
-
-.. list-table::
-   :widths: 1 1
-
-   * - 数据类型枚举类
-     - 注释
-
-   * - start_ms
-     - 段起始时间（ms）
-  
-   * - end_ms
-     - 段结束时间（ms），若为 -1 表示仍在进行中
-
-TDLVad
-~~~~~~~~~~~~~~
-
-【说明】
-
-人声检测语音输出
-
-【定义】
-
-.. code-block:: c
-
-  typedef struct {
-    uint32_t size;
-    TDLVadSegment *segments;
-    bool has_speech;
-    bool start_event;
-    bool end_event;
-  } TDLVAD;
-
-【成员】
-
-.. list-table::
-   :widths: 1 1
-
-   * - 数据类型枚举类
-     - 注释
-
-   * - size
-     - 输入语音的个数
-  
-   * - segments
-     - 人声语音段段数组
-
-   * - has_speech
-     - 输出是否检测到人声段
-
-   * - start_event
-     - 是否存在流式检测语音段开始帧
-
-   * - end_event
-     - 是否存在流式检测语音段结束帧
-
 
 API参考
 ================
@@ -1577,9 +1447,9 @@ TDL_OpenModel
 
 .. code-block:: c
 
-  int32_t TDL_OpenModel(TDLHandle handle, const TDLModel model_id,
-                        const char *model_path, const char *model_config_json,
-                        const int vpss_dev);
+  int32_t TDL_OpenModel(TDLHandle handle,
+                        const TDLModel model_id,
+                        const char *model_path);
 
 【描述】
 
@@ -1610,76 +1480,6 @@ TDL_OpenModel
      - const char\*
      - model_path
      - 模型路径
-
-   * - 输入
-     - const char\*
-     - model_config_json
-     - 模型配置 JSON 路径
-
-   * - 输入
-     - int
-     - vpss_dev
-     - VPSS 设备 ID
-
-
-
-TDL_OpenModelFromBuffer
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-【语法】
-
-.. code-block:: c
-
-  int32_t TDL_OpenModelFromBuffer(TDLHandle handle, const TDLModel model_id,
-                                  const uint8_t *model_buffer,
-                                  uint32_t model_buffer_size,
-                                  const char *model_config_json,
-                                  const int vpss_dev);
-
-【描述】
-
-从内存加载指定类型的模型到 TDLHandle 对象中。
-
-【参数】
-
-.. list-table::
-   :widths: 1 3 1 2
-   :header-rows: 1
-
-   * -
-     - 数据型态
-     - 参数名称
-     - 说明
-
-   * - 输入
-     - TDLHandle
-     - handle
-     - TDLHandle 对象
-
-   * - 输入
-     - const TDLModel
-     - model_id
-     - 模型类型枚举
-
-   * - 输入
-     - const uint8_t\*
-     - model_buffer
-     - 模型数据指针
-
-   * - 输入
-     - uint32_t
-     - model_buffer_size
-     - 模型数据大小
-
-   * - 输入
-     - const char\*
-     - model_config_json
-     - 模型配置 JSON 路径
-
-   * - 输入
-     - int
-     - vpss_dev
-     - VPSS 设备 ID
 
 TDL_CloseModel
 ~~~~~~~~~~~~~~~~~~
@@ -2313,8 +2113,7 @@ TDL_DepthStereo
 
   int32_t TDL_DepthStereo(TDLHandle handle,
                           const TDLModel model_id,
-                          TDLImage left_image_handle,
-                          TDLImage right_image_handle,
+                          TDLImage image_handle,
                           TDLDepthLogits *depth_logist);
 
 【描述】
@@ -2344,13 +2143,8 @@ TDL_DepthStereo
 
    * - 输入
      - TDLImage
-     - left_image_handle
-     - 左图像 TDLImageHandle 对象
-
-   * - 输入
-     - TDLImage
-     - right_image_handle
-     - 右图像 TDLImageHandle 对象
+     - image_handle
+     - TDLImageHandle 对象
 
    * - 输出
      - TDLDepthLogits\*
@@ -2365,7 +2159,8 @@ TDL_Tracking
 .. code-block:: c
 
   int32_t TDL_Tracking(TDLHandle handle,
-                       uint64_t frame_id,
+                       const TDLModel model_id,
+                       TDLImage image_handle,
                        TDLObject *object_meta,
                        TDLTracker *tracker_meta);
 
@@ -2391,9 +2186,14 @@ TDL_Tracking
      - TDLHandle 对象
 
    * - 输入
-     - uint64_t
-     - frame_id
-     - 帧 ID
+     - const TDLModel
+     - model_id
+     - 模型类型枚举
+
+   * - 输入
+     - TDLImage
+     - image_handle
+     - TDLImageHandle 对象
 
    * - 输入/输出
      - TDLObject\*
@@ -2403,60 +2203,6 @@ TDL_Tracking
    * - 输出
      - TDLTracker\*
      - tracker_meta
-     - 输出跟踪器状态信息
-
-TDL_Tracking_Fuse
-~~~~~~~~~~~~~~~~~~~~~
-
-【语法】
-
-.. code-block:: c
-
-  int32_t TDL_Tracking_Fuse(TDLHandle handle,
-                            uint64_t frame_id,
-                            TDLFace *face_meta,
-                            TDLObject *obj_meta,
-                            TDLTracker *track_meta);
-
-
-【描述】
-
-协同跟踪（人脸-行人协同跟踪），基于人脸检测和目标检测结果进行跨帧协同目标关联。
-
-【参数】
-
-.. list-table::
-   :widths: 1 3 2 2
-   :header-rows: 1
-
-   * -
-     - 数据型态
-     - 参数名称
-     - 说明
-
-   * - 输入
-     - TDLHandle
-     - handle
-     - TDLHandle 对象
-
-   * - 输入
-     - uint64_t
-     - frame_id
-     - 帧 ID
-
-   * - 输入/输出
-     - TDLFace\*
-     - face_meta
-     - 输入人脸检测结果，输出补充跟踪ID
-
-   * - 输入/输出
-     - TDLObject\*
-     - obj_meta
-     - 输入目标检测结果，输出补充跟踪ID
-
-   * - 输出
-     - TDLTracker\*
-     - track_meta
      - 输出跟踪器状态信息
 
 TDL_SetSingleObjectTracking
@@ -3039,113 +2785,6 @@ TDL_MotionDetection
      - obj_meta
      - 输出参数，存储检测结果
 
-TDL_SegMotionDetection
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-【语法】
-
-.. code-block:: c
-
-  int32_t TDL_SegMotionDetection(TDLHandle handle,
-                              const TDLModel model_id,
-                              TDLImage image_handle,
-                              uint32_t min_area,
-                              TDLObject *obj_meta);
-
-【描述】
-
-使用分割模型执行移动侦测任务。
-
-【参数】
-
-.. list-table::
-   :widths: 1 4 1 2
-   :header-rows: 1
-
-   * -
-     - 数据型态
-     - 参数名称
-     - 说明
-
-   * - 输入
-     - TDLHandle
-     - handle
-     - TDLHandle 对象
-
-   * - 输入
-     - const TDLModel
-     - model_id
-     - 指定分割模型类型枚举值
-
-   * - 输入
-     - TDLImage
-     - image_handle
-     - TDLImageHandle 对象
-
-   * - 输入
-     - uint32_t
-     - min_area
-     - 最小检测面积
-
-   * - 输出
-     - TDLObject*
-     - obj_meta
-     - 输出参数，存储检测结果
-
-TDL_VoiceActivityDetection
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-【语法】
-
-.. code-block:: c
-
-  int32_t TDL_VoiceActivityDetection(TDLHandle handle,
-                                     const TDLModel model_id,
-                                     TDLImage image_handle, 
-                                     int is_final,
-                                     TDLVAD *vad_meta);
- 
-【描述】
-
-执行流式人声检测任务。
-
-【参数】
-
-.. list-table::
-   :widths: 1 4 1 2
-   :header-rows: 1
-
-   * -
-     - 数据型态
-     - 参数名称
-     - 说明
-
-   * - 输入
-     - TDLHandle
-     - handle
-     - TDLHandle 对象
-
-   * - 输入
-     - const TDLModel
-     - model_id
-     - 指定人声检测模型类型枚举值
-
-   * - 输入
-     - TDLImage
-     - image_handle
-     - TDLImageHandle 对象
-
-   * - 输入
-     - int
-     - is_final
-     - 0：流式输入未结束；1：输入结束
-
-
-   * - 输出
-     - TDLVAD*
-     - vad_meta
-     - 输出参数，存储检测结果
-
 TDL_APP_Init
 ~~~~~~~~~~~~~~~~~~~~~
 
@@ -3394,131 +3033,6 @@ TDL_APP_ObjectCountingSetLine
      - int
      - mode
      - 对于客流统计: mode为0时, 对于竖直线, 从左到右为进入, 对于非竖直线,从上到下为进入, mode为1相反。对于越界检测: mode为0时, 对于竖直线, 从左到右为越过, 对于非竖直线,从上到下为越过, mode为1相反, mode为2双向检测
-
-TDL_APP_FallDetection
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-【语法】
-
-.. code-block:: c
-
-  int32_t TDL_APP_FallDetection(TDLHandle handle,
-                          const char *channel_name,
-                          TDLCaptureInfo *capture_info);
-
-【描述】
-
-执行跌倒检测任务。
-
-【参数】
-
-.. list-table::
-   :widths: 1 4 1 2
-   :header-rows: 1
-
-   * -
-     - 数据型态
-     - 参数名称
-     - 说明
-
-   * - 输入
-     - TDLHandle
-     - handle
-     - TDLHandle 对象
-
-   * - 输入
-     - const char*
-     - channel_name
-     - 当前channel的名称
-
-   * - 输出
-     - TDLCaptureInfo*
-     - capture_info
-     - 检测结果
-
-
-TDL_APP_VehicleAdas
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-【语法】
-
-.. code-block:: c
-
-  int32_t TDL_APP_VehicleAdas(TDLHandle handle,
-                          const char *channel_name,
-                          TDLVehicleAdasInfo *adas_info);
-
-【描述】
-
-执行车辆ADAS（高级辅助驾驶系统）任务，包括物体检测、距离估计、速度估计、前车启动提醒、碰撞预警和车道偏离检测。
-
-【参数】
-
-.. list-table::
-   :widths: 1 4 1 2
-   :header-rows: 1
-
-   * -
-     - 数据型态
-     - 参数名称
-     - 说明
-
-   * - 输入
-     - TDLHandle
-     - handle
-     - TDLHandle 对象
-
-   * - 输入
-     - const char*
-     - channel_name
-     - 当前channel的名称
-
-   * - 输出
-     - TDLVehicleAdasInfo*
-     - adas_info
-     - ADAS检测结果（距离、速度、前车启动提醒、碰撞预警、车道偏离等）
-
-
-TDL_APP_HumanPoseSmooth
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-【语法】
-
-.. code-block:: c
-
-  int32_t TDL_APP_HumanPoseSmooth(TDLHandle handle,
-                          const char *channel_name,
-                          TDLCaptureInfo *capture_info);
-
-【描述】
-
-执行人体关键点平滑任务。
-
-【参数】
-
-.. list-table::
-   :widths: 1 4 1 2
-   :header-rows: 1
-
-   * -
-     - 数据型态
-     - 参数名称
-     - 说明
-
-   * - 输入
-     - TDLHandle
-     - handle
-     - TDLHandle 对象
-
-   * - 输入
-     - const char*
-     - channel_name
-     - 当前channel的名称
-
-   * - 输出
-     - TDLCaptureInfo*
-     - capture_info
-     - 关键点平滑结果
 
 TDL_WrapImage
 ~~~~~~~~~~~~~~~~~~~~~

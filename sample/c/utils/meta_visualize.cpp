@@ -4,14 +4,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <opencv2/opencv.hpp>
-#include "tdl_type_internal.hpp"
 #include "utils/tdl_log.hpp"
 
 #define min(x, y) (((x) <= (y)) ? (x) : (y))
 #define max(x, y) (((x) >= (y)) ? (x) : (y))
 
-int32_t VisualizeRectangleFromFile(box_t *box, int32_t num, char *input_path,
-                                   char *output_path) {
+int32_t VisualizeRectangle(box_t *box, int32_t num, char *input_path,
+                           char *output_path) {
   cv::Mat image = cv::imread(input_path);
   if (image.empty()) {
     LOGE("input path is empty\n");
@@ -31,94 +30,8 @@ int32_t VisualizeRectangleFromFile(box_t *box, int32_t num, char *input_path,
   return 0;
 }
 
-int32_t VisualizeRectangle(box_t *box, int32_t num, TDLImage image_handle,
-                           char *output_path, int *colors) {
-  int32_t ret = DrawRectangle(box, num, image_handle, colors);
-  if (ret != 0) {
-    return ret;
-  }
-
-  cv::Mat mat;
-  bool is_rgb;
-  TDLImageContext *image_context = (TDLImageContext *)image_handle;
-  ImageFactory::convertToMat(image_context->image, mat, is_rgb);
-
-  // If it's RGB, we need to convert it to BGR for imwrite to save correctly
-  // imwrite expects BGR by default for .jpg
-  if (is_rgb) {
-    cv::Mat bgr_mat;
-    cv::cvtColor(mat, bgr_mat, cv::COLOR_RGB2BGR);
-    cv::imwrite(output_path, bgr_mat);
-  } else {
-    cv::imwrite(output_path, mat);
-  }
-
-  return 0;
-}
-
-int32_t DrawRectangle(box_t *box, int32_t num, TDLImage image_handle,
-                      int *colors) {
-  cv::Mat mat;
-  bool is_rgb;
-
-  TDLImageContext *image_context = (TDLImageContext *)image_handle;
-
-  int32_t ret = ImageFactory::convertToMat(image_context->image, mat, is_rgb);
-  if (ret != 0) {
-    std::cout << "Failed to convert to mat" << std::endl;
-    return -1;
-  }
-
-  for (int32_t i = 0; i < num; i++) {
-    int c1 = colors[i * 3];
-    int c2 = colors[i * 3 + 1];
-    int c3 = colors[i * 3 + 2];
-    // OpenCV scalar order depends on Mat format.
-    // If mat is RGB, Scalar(R, G, B) gives RGB.
-    // If mat is BGR, Scalar(B, G, R) gives BGR.
-    // The user provided colors are assumed to match the Mat format or be BGR.
-    // To be safe and consistent with previous behavior, we assume user provides
-    // BGR and if mat is RGB, we swap them.
-    if (is_rgb) {
-      cv::rectangle(mat,
-                    cv::Rect(int32_t(box[i].x1), int32_t(box[i].y1),
-                             int32_t(box[i].x2 - box[i].x1),
-                             int32_t(box[i].y2 - box[i].y1)),
-                    cv::Scalar(c3, c2, c1), 2);
-    } else {
-      cv::rectangle(mat,
-                    cv::Rect(int32_t(box[i].x1), int32_t(box[i].y1),
-                             int32_t(box[i].x2 - box[i].x1),
-                             int32_t(box[i].y2 - box[i].y1)),
-                    cv::Scalar(c1, c2, c3), 2);
-    }
-  }
-
-  return 0;
-}
-
-int32_t DrawText(TDLImage image_handle, int32_t x, int32_t y, const char *text,
-                 int *colors) {
-  cv::Mat mat;
-  bool is_rgb;
-
-  TDLImageContext *image_context = (TDLImageContext *)image_handle;
-
-  int32_t ret = ImageFactory::convertToMat(image_context->image, mat, is_rgb);
-  if (ret != 0) {
-    std::cout << "Failed to convert to mat" << std::endl;
-    return -1;
-  }
-
-  cv::Scalar color(colors[2], colors[1], colors[0]);
-  cv::putText(mat, text, cv::Point(x, y), cv::FONT_HERSHEY_SIMPLEX, 0.6, color,
-              2);
-
-  return 0;
-}
-
-int32_t VisualizePointFromFile(point_t *point, int32_t num, char *input_path,
-                               char *output_path) {
+int32_t VisualizePoint(point_t *point, int32_t num, char *input_path,
+                       char *output_path) {
   cv::Mat image = cv::imread(input_path);
   if (image.empty()) {
     LOGE("input path is empty\n");
@@ -131,32 +44,6 @@ int32_t VisualizePointFromFile(point_t *point, int32_t num, char *input_path,
   }
 
   cv::imwrite(output_path, image);
-
-  return 0;
-}
-
-int32_t VisualizePoint(point_t *point, int32_t num, TDLImage image_handle,
-                       char *output_path) {
-  cv::Mat mat;
-  bool is_rgb;
-
-  TDLImageContext *image_context = (TDLImageContext *)image_handle;
-
-  int32_t ret = ImageFactory::convertToMat(image_context->image, mat, is_rgb);
-  if (ret != 0) {
-    std::cout << "Failed to convert to mat" << std::endl;
-    return -1;
-  }
-  if (is_rgb) {
-    cv::cvtColor(mat, mat, cv::COLOR_RGB2BGR);
-  }
-
-  for (int32_t i = 0; i < num; i++) {
-    cv::circle(mat, cv::Point(int32_t(point[i].x), int32_t(point[i].y)), 7,
-               cv::Scalar(0, 0, 255), -1);
-  }
-
-  cv::imwrite(output_path, mat);
 
   return 0;
 }
@@ -252,8 +139,8 @@ int32_t MatToImage(int **mat, int weight, int height, char *output_path,
   return 0;
 }
 
-int32_t VisualizTextFromFile(int32_t x, int32_t y, char *text, char *input_path,
-                             char *output_path) {
+int32_t VisualizText(int32_t x, int32_t y, char *text, char *input_path,
+                     char *output_path) {
   cv::Mat image = cv::imread(input_path);
   if (image.empty()) {
     LOGE("input path is empty\n");
@@ -269,61 +156,6 @@ int32_t VisualizTextFromFile(int32_t x, int32_t y, char *text, char *input_path,
   cv::putText(image, text, textOrg, fontFace, fontScale, color, thickness);
 
   cv::imwrite(output_path, image);
-
-  return 0;
-}
-
-int32_t VisualizText(int32_t x, int32_t y, TDLImage image_handle,
-                     const char *text, char *output_path, int *colors) {
-  int32_t ret = DrawText(image_handle, x, y, text, colors);
-  if (ret != 0) {
-    return ret;
-  }
-
-  cv::Mat mat;
-  bool is_rgb;
-  TDLImageContext *image_context = (TDLImageContext *)image_handle;
-  ImageFactory::convertToMat(image_context->image, mat, is_rgb);
-
-  if (is_rgb) {
-    cv::Mat bgr_mat;
-    cv::cvtColor(mat, bgr_mat, cv::COLOR_RGB2BGR);
-    cv::imwrite(output_path, bgr_mat);
-  } else {
-    cv::imwrite(output_path, mat);
-  }
-
-  return 0;
-}
-
-int32_t VisualizeDepthMap(TDLDepthLogits *depth_logits,
-                          const char *output_path) {
-  int width = depth_logits->w;
-  int height = depth_logits->h;
-  float *logits = depth_logits->logits;
-
-  if (!logits) {
-    LOGE("Depth logits is NULL\n");
-    return -1;
-  }
-
-  // 找到深度值的最小值和最大值用于归一化
-  float min_val = logits[0];
-  float max_val = logits[0];
-  for (int i = 1; i < width * height; i++) {
-    if (logits[i] < min_val) min_val = logits[i];
-    if (logits[i] > max_val) max_val = logits[i];
-  }
-
-  // 创建 float 类型的 Mat，包装原始数据
-  cv::Mat depth_map(height, width, CV_32FC1, logits);
-
-  // 归一化到 0-255
-  cv::Mat depth_map_vis;
-  cv::normalize(depth_map, depth_map_vis, 0, 255, cv::NORM_MINMAX, CV_8UC1);
-
-  // 保存图像
-  cv::imwrite(output_path, depth_map_vis);
 
   return 0;
 }
@@ -413,18 +245,20 @@ int _WriteText(VIDEO_FRAME_INFO_S *frame, int x, int y, const char *name,
       cv::Size cv_size =
           cv::Size(frame->stVFrame.u32Width, frame->stVFrame.u32Height);
       cv::Point cv_point = cv::Point(x, y - 2);
-      double font_scale = thickness;
+      double font_scale = 1;
       if (i != 0) {
         cv_size = cv::Size(frame->stVFrame.u32Width / 2,
                            frame->stVFrame.u32Height / 2);
         cv_point = cv::Point(x / 2, (y - 2) / 2);
         font_scale /= 2;
+        // FIXME: Should div but don't know why it's not correct.
+        // thickness /= 2;
       }
       // FIXME: Color incorrect.
       cv::Mat image(cv_size, CV_8UC1, frame->stVFrame.pu8VirAddr[i],
                     frame->stVFrame.u32Stride[i]);
       cv::putText(image, name_str, cv_point, cv::FONT_HERSHEY_COMPLEX_SMALL,
-                  font_scale, cv::Scalar(draw_color), 1, cv::LINE_AA);
+                  font_scale, cv::Scalar(draw_color), thickness, cv::LINE_AA);
     }
   } else { /* PIXEL_FORMAT_NV21 */
     // 0: Y-plane, 1: VU-plane
@@ -432,20 +266,22 @@ int _WriteText(VIDEO_FRAME_INFO_S *frame, int x, int y, const char *name,
       cv::Size cv_size =
           cv::Size(frame->stVFrame.u32Width, frame->stVFrame.u32Height);
       cv::Point cv_point = cv::Point(x, y - 2);
-      double font_scale = thickness;
+      double font_scale = 1;
+      int text_thickness = max(thickness, 2);
       if (i != 0) {
         cv_size = cv::Size(frame->stVFrame.u32Width / 2,
                            frame->stVFrame.u32Height / 2);
         cv_point = cv::Point(x / 2, (y - 2) / 2);
         font_scale /= 2;
+        text_thickness /= 2;
       }
 
       if (i == 0) {
         cv::Mat image(cv_size, CV_8UC1, frame->stVFrame.pu8VirAddr[i],
                       frame->stVFrame.u32Stride[i]);
         cv::putText(image, name_str, cv_point, cv::FONT_HERSHEY_SIMPLEX,
-                    font_scale, cv::Scalar(static_cast<uint8_t>(color_y)), 1,
-                    8);
+                    font_scale, cv::Scalar(static_cast<uint8_t>(color_y)),
+                    text_thickness, 8);
       } else {
         cv::Mat image(cv_size, CV_8UC2, frame->stVFrame.pu8VirAddr[i],
                       frame->stVFrame.u32Stride[i]);
@@ -453,7 +289,7 @@ int _WriteText(VIDEO_FRAME_INFO_S *frame, int x, int y, const char *name,
                     font_scale,
                     cv::Scalar(static_cast<uint8_t>(color_v),
                                static_cast<uint8_t>(color_u)),
-                    1, 8);
+                    text_thickness, 8);
       }
     }
   }
@@ -556,7 +392,7 @@ void DrawRect<FORMAT_YUV_420P>(VIDEO_FRAME_INFO_S *frame, float x1, float x2,
     cv::Size cv_size =
         cv::Size(frame->stVFrame.u32Width, frame->stVFrame.u32Height);
     cv::Point cv_point = cv::Point(x1, y1 - 2);
-    double font_scale = 0.5;
+    double font_scale = 2;
     int thickness = rect_thickness;
     if (i != 0) {
       cv_size =
@@ -692,7 +528,7 @@ void DrawRect<FORMAT_NV21>(VIDEO_FRAME_INFO_S *frame, float x1, float x2,
     cv::Size cv_size =
         cv::Size(frame->stVFrame.u32Width, frame->stVFrame.u32Height);
     cv::Point cv_point = cv::Point(x1, y1 - 2);
-    double font_scale = 0.8;
+    double font_scale = 2;
     int thickness = rect_thickness;
     if (i != 0) {
       cv_size =
@@ -774,7 +610,7 @@ int DrawMeta(const MetaType *meta, VIDEO_FRAME_INFO_S *drawFrame,
     rgb_color.g = brush.color.g;
     rgb_color.b = brush.color.b;
 
-    int thickness = 1;
+    int thickness = max(brush.size, 2);
     if ((brush.size % 2) != 0) {
       brush.size += 1;
     }
@@ -828,104 +664,5 @@ int32_t DrawFaceRect(const TDLFace *meta, void *frame, const bool drawText,
 
 int32_t ObjectWriteText(char *name, int x, int y, void *frame, TDLBrush brush) {
   return WriteText(name, x, y, (VIDEO_FRAME_INFO_S *)frame, brush);
-}
-
-int32_t DrawLine(box_t *lines, int32_t num, void *frame, TDLBrush brush) {
-  if (num <= 0 || lines == NULL || frame == NULL) {
-    return 0;
-  }
-
-  VIDEO_FRAME_INFO_S *drawFrame = (VIDEO_FRAME_INFO_S *)frame;
-  if (drawFrame->stVFrame.enPixelFormat != PIXEL_FORMAT_NV21 &&
-      drawFrame->stVFrame.enPixelFormat != PIXEL_FORMAT_NV12 &&
-      drawFrame->stVFrame.enPixelFormat != PIXEL_FORMAT_YUV_PLANAR_420) {
-    LOGE("Only NV21, NV12 and YUV_PLANAR_420 are supported in DrawLine\n");
-    return -1;
-  }
-
-  color_rgb rgb_color = brush.color;
-  if (rgb_color.r == -1) rgb_color.r = DEFAULT_RECT_COLOR_R;
-  if (rgb_color.g == -1) rgb_color.g = DEFAULT_RECT_COLOR_G;
-  if (rgb_color.b == -1) rgb_color.b = DEFAULT_RECT_COLOR_B;
-
-  uint8_t color_y = (uint8_t)GetYuvColor(PLANE_Y, &rgb_color);
-  uint8_t color_u = (uint8_t)GetYuvColor(PLANE_U, &rgb_color);
-  uint8_t color_v = (uint8_t)GetYuvColor(PLANE_V, &rgb_color);
-  int thickness = max(brush.size, 2);
-
-  bool do_unmap = false;
-  for (int i = 0; i < 3; ++i) {
-    CVI_U32 u32DataLen =
-        drawFrame->stVFrame.u32Stride[i] * drawFrame->stVFrame.u32Height;
-    if (u32DataLen == 0) {
-      continue;
-    }
-    drawFrame->stVFrame.pu8VirAddr[i] = (uint8_t *)CVI_SYS_Mmap(
-        drawFrame->stVFrame.u64PhyAddr[i], drawFrame->stVFrame.u32Length[i]);
-    CVI_SYS_IonFlushCache(drawFrame->stVFrame.u64PhyAddr[i],
-                          drawFrame->stVFrame.pu8VirAddr[i],
-                          drawFrame->stVFrame.u32Length[i]);
-    do_unmap = true;
-  }
-
-  bool is_planar =
-      (drawFrame->stVFrame.enPixelFormat == PIXEL_FORMAT_YUV_PLANAR_420);
-
-  for (int k = 0; k < num; k++) {
-    int x1 = (int)lines[k].x1, y1 = (int)lines[k].y1;
-    int x2 = (int)lines[k].x2, y2 = (int)lines[k].y2;
-
-    // Y plane - full resolution
-    cv::Mat y_mat(drawFrame->stVFrame.u32Height, drawFrame->stVFrame.u32Width,
-                  CV_8UC1, drawFrame->stVFrame.pu8VirAddr[0],
-                  drawFrame->stVFrame.u32Stride[0]);
-    cv::line(y_mat, cv::Point(x1, y1), cv::Point(x2, y2), cv::Scalar(color_y),
-             thickness, cv::LINE_AA);
-
-    if (is_planar) {
-      int thickness_half = max(thickness / 2, 1);
-      // U plane - half resolution
-      cv::Mat u_mat(drawFrame->stVFrame.u32Height / 2,
-                    drawFrame->stVFrame.u32Width / 2, CV_8UC1,
-                    drawFrame->stVFrame.pu8VirAddr[1],
-                    drawFrame->stVFrame.u32Stride[1]);
-      cv::line(u_mat, cv::Point(x1 / 2, y1 / 2), cv::Point(x2 / 2, y2 / 2),
-               cv::Scalar(color_u), thickness_half, cv::LINE_AA);
-
-      // V plane - half resolution
-      cv::Mat v_mat(drawFrame->stVFrame.u32Height / 2,
-                    drawFrame->stVFrame.u32Width / 2, CV_8UC1,
-                    drawFrame->stVFrame.pu8VirAddr[2],
-                    drawFrame->stVFrame.u32Stride[2]);
-      cv::line(v_mat, cv::Point(x1 / 2, y1 / 2), cv::Point(x2 / 2, y2 / 2),
-               cv::Scalar(color_v), thickness_half, cv::LINE_AA);
-    } else {
-      int thickness_half = max(thickness / 2, 1);
-      // UV plane (interleaved) - half resolution
-      cv::Mat uv_mat(drawFrame->stVFrame.u32Height / 2,
-                     drawFrame->stVFrame.u32Width / 2, CV_8UC2,
-                     drawFrame->stVFrame.pu8VirAddr[1],
-                     drawFrame->stVFrame.u32Stride[1]);
-      cv::line(uv_mat, cv::Point(x1 / 2, y1 / 2), cv::Point(x2 / 2, y2 / 2),
-               cv::Scalar(color_v, color_u), thickness_half, cv::LINE_AA);
-    }
-  }
-
-  if (do_unmap) {
-    for (int i = 0; i < 3; i++) {
-      CVI_U32 u32DataLen =
-          drawFrame->stVFrame.u32Stride[i] * drawFrame->stVFrame.u32Height;
-      if (u32DataLen == 0) {
-        continue;
-      }
-      CVI_SYS_Munmap((void *)drawFrame->stVFrame.pu8VirAddr[i],
-                     drawFrame->stVFrame.u32Length[i]);
-    }
-    drawFrame->stVFrame.pu8VirAddr[0] = NULL;
-    drawFrame->stVFrame.pu8VirAddr[1] = NULL;
-    drawFrame->stVFrame.pu8VirAddr[2] = NULL;
-  }
-
-  return 0;
 }
 #endif

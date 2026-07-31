@@ -5,18 +5,13 @@
 #include "app/app_data_types.hpp"
 #include "common/common_types.hpp"
 #include "consumer_counting/consumer_counting_app.hpp"
-#include "face_capture/face_capture_app.hpp"
-#include "face_pet_capture/face_pet_capture_app.hpp"
+#include "speech_recognition/zipformer_encoder.hpp"
 #include "tdl_type_internal.hpp"
 #include "tdl_utils.h"
 #include "tracker/tracker_types.hpp"
 #include "utils/common_utils.hpp"
 #include "utils/tdl_log.hpp"
 #include "utils/tokenizer_bpe.hpp"
-#include "vehicle_adas/vehicle_adas.hpp"
-#ifndef DISABLE_SPEECH_RECOGNITION
-#include "speech_recognition/zipformer_encoder.hpp"
-#endif
 
 static std::shared_ptr<BaseModel> get_model(TDLHandle handle,
                                             const TDLModel model_id) {
@@ -41,7 +36,9 @@ int32_t TDL_DestroyHandle(TDLHandle handle) {
   if (context == nullptr) {
     return -1;
   }
-  context->models.clear();
+  for (auto &model : context->models) {
+    TDL_CloseModel(handle, model.first);
+  }
   if (context->app_task) {
     context->app_task->release();
   }
@@ -50,15 +47,14 @@ int32_t TDL_DestroyHandle(TDLHandle handle) {
   return 0;
 }
 
-TDLImage TDL_WrapFrame(void *frame, bool own_memory, bool is_preprocessed) {
+TDLImage TDL_WrapFrame(void *frame, bool own_memory) {
   if (frame == nullptr) {
     return nullptr;
   }
 
   // TODO(fuquan.ke): use own_memory to create VPSSFrame
   TDLImageContext *image_context = new TDLImageContext();
-  image_context->image =
-      ImageFactory::wrapVPSSFrame(frame, own_memory, is_preprocessed);
+  image_context->image = ImageFactory::wrapVPSSFrame(frame, own_memory);
   return (TDLImage)image_context;
 }
 
@@ -86,13 +82,6 @@ int32_t TDL_WrapImage(TDLImage image, void *frame) {
 TDLImage TDL_ReadImage(const char *path) {
   TDLImageContext *image_context = new TDLImageContext();
   image_context->image = ImageFactory::readImage(path, ImageFormat::BGR_PACKED,
-                                                 InferencePlatform::AUTOMATIC);
-  return (TDLImage)image_context;
-}
-
-TDLImage TDL_ReadImageGray(const char *path) {
-  TDLImageContext *image_context = new TDLImageContext();
-  image_context->image = ImageFactory::readImage(path, ImageFormat::GRAY,
                                                  InferencePlatform::AUTOMATIC);
   return (TDLImage)image_context;
 }
@@ -174,53 +163,6 @@ int32_t TDL_SetModelThreshold(TDLHandle handle, const TDLModel model_id,
   model->setModelThreshold(threshold);
   return 0;
 }
-
-int32_t TDL_GetPreprocessParameters(TDLHandle handle, const TDLModel model_id,
-                                    TDLPreprocessParams *pre_param) {
-  TDLContext *context = (TDLContext *)handle;
-  if (context == nullptr) {
-    return -1;
-  }
-
-  std::shared_ptr<BaseModel> model = get_model(handle, model_id);
-  if (model == nullptr) {
-    return -1;
-  }
-
-  if (pre_param == nullptr) {
-    LOGE("pre_param is null");
-    return -1;
-  }
-
-  // Get the C++ PreprocessParams
-  PreprocessParams cpp_pre_param;
-  int32_t ret = model->getPreprocessParameters(cpp_pre_param);
-  if (ret != 0) {
-    LOGE("Failed to get preprocess parameters");
-    return ret;
-  }
-
-  pre_param->dst_image_format =
-      convertImageFormat(cpp_pre_param.dst_image_format);
-  pre_param->dst_pixdata_type = convertDataType(cpp_pre_param.dst_pixdata_type);
-
-  pre_param->dst_width = cpp_pre_param.dst_width;
-  pre_param->dst_height = cpp_pre_param.dst_height;
-  pre_param->crop_x = cpp_pre_param.crop_x;
-  pre_param->crop_y = cpp_pre_param.crop_y;
-  pre_param->crop_width = cpp_pre_param.crop_width;
-  pre_param->crop_height = cpp_pre_param.crop_height;
-  pre_param->keep_aspect_ratio = cpp_pre_param.keep_aspect_ratio;
-
-  // Copy arrays
-  for (int i = 0; i < 3; i++) {
-    pre_param->mean[i] = cpp_pre_param.mean[i];
-    pre_param->scale[i] = cpp_pre_param.scale[i];
-  }
-
-  return 0;
-}
-
 int32_t TDL_LoadModelConfig(TDLHandle handle, const char *model_config_json) {
   TDLContext *context = (TDLContext *)handle;
   if (context == nullptr) {
@@ -239,8 +181,7 @@ int32_t TDL_SetModelDir(TDLHandle handle, const char *model_dir) {
   return 0;
 }
 int32_t TDL_OpenModel(TDLHandle handle, const TDLModel model_id,
-                      const char *model_path, const char *model_config_json,
-                      const int vpss_dev) {
+                      const char *model_path, const char *model_config_json) {
   TDLContext *context = (TDLContext *)handle;
   if (context == nullptr) {
     return -1;
@@ -261,7 +202,7 @@ int32_t TDL_OpenModel(TDLHandle handle, const TDLModel model_id,
 
   ModelConfig model_config = factory.getModelConfig(model_type);
   std::shared_ptr<BaseModel> model =
-      factory.getModel(model_type, str_model_path, model_config, vpss_dev);
+      factory.getModel(model_type, str_model_path, model_config);
   if (model == nullptr) {
     return -1;
   }
@@ -272,8 +213,7 @@ int32_t TDL_OpenModel(TDLHandle handle, const TDLModel model_id,
 int32_t TDL_OpenModelFromBuffer(TDLHandle handle, const TDLModel model_id,
                                 const uint8_t *model_buffer,
                                 uint32_t model_buffer_size,
-                                const char *model_config_json,
-                                const int vpss_dev) {
+                                const char *model_config_json) {
   TDLContext *context = (TDLContext *)handle;
   if (context->models.find(model_id) != context->models.end()) {
     return 0;
@@ -286,9 +226,8 @@ int32_t TDL_OpenModelFromBuffer(TDLHandle handle, const TDLModel model_id,
   }
 
   ModelConfig model_config = factory.getModelConfig(model_type);
-  std::shared_ptr<BaseModel> model =
-      factory.getModel(model_type, model_buffer, model_buffer_size,
-                       model_config, {}, {}, vpss_dev);
+  std::shared_ptr<BaseModel> model = factory.getModel(
+      model_type, model_buffer, model_buffer_size, model_config);
   if (model == nullptr) {
     return -1;
   }
@@ -367,17 +306,12 @@ int32_t TDL_Detection(TDLHandle handle, const TDLModel model_id,
       object_meta->info[i].class_id =
           object_detection_output->bboxes[i].class_id;
       object_meta->info[i].score = object_detection_output->bboxes[i].score;
-      object_meta->info[i].obj_type = static_cast<TDLObjectTypeE>(
-          object_detection_output->bboxes[i].object_type);
     }
   } else {
     LOGE("Unsupported model output type: %d",
          static_cast<int>(output->getType()));
     return -1;
   }
-  object_meta->width = image_context->image->getWidth();
-  object_meta->height = image_context->image->getHeight();
-
   return 0;
 }
 
@@ -730,13 +664,6 @@ int32_t TDL_DetectionKeypoint(TDLHandle handle, const TDLModel model_id,
           (int32_t)object_meta->info[i].box.x1 - (new_width - width) / 2;
       int32_t crop_y =
           (int32_t)object_meta->info[i].box.y1 - (new_height - height) / 2;
-
-      // YUV420SP 要求宽高为偶数
-      if (image_context->image->getImageFormat() == ImageFormat::YUV420SP_VU ||
-          image_context->image->getImageFormat() == ImageFormat::YUV420SP_UV) {
-        new_width &= ~1;
-        new_height &= ~1;
-      }
 
       //边界控制：保证整个裁剪框在图像内部
       if (crop_x < 0) crop_x = 0;
@@ -1132,57 +1059,6 @@ int32_t TDL_CharacterRecognition(TDLHandle handle, const TDLModel model_id,
   return 0;
 }
 
-int32_t TDL_VoiceActivityDetection(TDLHandle handle, const TDLModel model_id,
-                                   TDLImage image_handle, int is_final,
-                                   TDLVAD *vad_meta) {
-  if (vad_meta == nullptr) return -1;
-  std::shared_ptr<BaseModel> model = get_model(handle, model_id);
-  if (model == nullptr) {
-    return -1;
-  }
-  TDLImageContext *image_context = (TDLImageContext *)image_handle;
-  if (image_context == nullptr || image_context->image == nullptr) {
-    return -1;
-  }
-
-  std::shared_ptr<ModelOutputInfo> output_info;
-  std::map<std::string, float> params;
-  params["is_final"] = (is_final != 0) ? 1.0f : 0.0f;
-  int32_t ret = model->inference(image_context->image, output_info, params);
-  if (ret != 0) return ret;
-  if (!output_info || output_info->getType() != ModelOutputType::VAD_INFO) {
-    LOGE("Unsupported model output type: %d",
-         output_info ? static_cast<int>(output_info->getType()) : -1);
-    return -1;
-  }
-
-  std::shared_ptr<ModelVADInfo> vad_out =
-      std::static_pointer_cast<ModelVADInfo>(output_info);
-
-  // 展平 segments：按 batch->segments 遍历
-  std::vector<TDLVadSegment> segs;
-  for (const auto &batch_segments : vad_out->segments) {
-    for (const auto &seg : batch_segments) {
-      if (seg.size() < 2) continue;
-      TDLVadSegment s;
-      s.start_ms = seg[0];
-      s.end_ms = seg[1];
-      segs.push_back(s);
-    }
-  }
-
-  TDL_InitVADMeta(vad_meta, (int)segs.size());
-  vad_meta->has_speech = !segs.empty();
-  vad_meta->start_event = vad_out->start_event;
-  vad_meta->end_event = vad_out->end_event;
-  for (size_t i = 0; i < segs.size(); ++i) {
-    vad_meta->segments[i] = segs[i];
-  }
-
-  return 0;
-}
-
-#ifndef DISABLE_SPEECH_RECOGNITION
 int32_t TDL_SpeechRecognition_Init(TDLHandle handle,
                                    const TDLModel model_id_encoder,
                                    const TDLModel model_id_decoder,
@@ -1262,76 +1138,20 @@ int32_t TDL_SpeechRecognition(TDLHandle handle, const TDLModel model_id_encoder,
 
   return 0;
 }
-#endif
 
-int32_t TDL_Tracking(TDLHandle handle, uint64_t frame_id, TDLObject *obj_meta,
-                     TDLTracker *track_meta) {
-  TDLContext *context = (TDLContext *)handle;
-  if (context == nullptr) {
+int32_t TDL_Tracking(TDLHandle handle, int frame_id, TDLFace *face_meta,
+                     TDLObject *obj_meta, TDLTracker *track_meta) {
+  std::shared_ptr<Tracker> tracker =
+      TrackerFactory::createTracker(TrackerType::TDL_MOT_SORT);
+  if (tracker == nullptr) {
+    LOGE("Failed to create tracker\n");
     return -1;
   }
-  if (context->tracker == nullptr) {
-    context->tracker = TrackerFactory::createTracker(TrackerType::TDL_MOT_SORT);
-    if (context->tracker == nullptr) {
-      LOGE("Failed to create tracker\n");
-      return -1;
-    }
-  }
 
-  std::shared_ptr<Tracker> tracker = context->tracker;
-
-  std::vector<ObjectBoxInfo> det_results;
-  std::vector<TrackerInfo> track_results;
-
-  if (obj_meta != nullptr && obj_meta->info != nullptr) {
-    for (uint32_t i = 0; i < obj_meta->size; i++) {
-      ObjectBoxInfo box;
-      box.x1 = obj_meta->info[i].box.x1;
-      box.y1 = obj_meta->info[i].box.y1;
-      box.x2 = obj_meta->info[i].box.x2;
-      box.y2 = obj_meta->info[i].box.y2;
-      box.score = obj_meta->info[i].score;
-      box.class_id = obj_meta->info[i].class_id;
-      box.object_type = static_cast<TDLObjectType>(obj_meta->info[i].obj_type);
-      det_results.push_back(box);
-    }
-    tracker->setImgSize(obj_meta->width, obj_meta->height);
-  }
-
-  tracker->track(det_results, frame_id, track_results);
-
-  TDL_InitTrackMeta(track_meta, track_results.size());
-  for (size_t i = 0; i < track_results.size(); i++) {
-    TrackerInfo track_info = track_results[i];
-    track_meta->info[i].id = track_info.track_id_;
-    track_meta->info[i].bbox.x1 = track_info.box_info_.x1;
-    track_meta->info[i].bbox.x2 = track_info.box_info_.x2;
-    track_meta->info[i].bbox.y1 = track_info.box_info_.y1;
-    track_meta->info[i].bbox.y2 = track_info.box_info_.y2;
-  }
-  return 0;
-}
-
-int32_t TDL_Tracking_Fuse(TDLHandle handle, uint64_t frame_id,
-                          TDLFace *face_meta, TDLObject *obj_meta,
-                          TDLTracker *track_meta) {
-  TDLContext *context = (TDLContext *)handle;
-  if (context == nullptr) {
-    return -1;
-  }
-  if (context->tracker == nullptr) {
-    context->tracker = TrackerFactory::createTracker(TrackerType::TDL_MOT_SORT);
-    if (context->tracker == nullptr) {
-      LOGE("Failed to create tracker\n");
-      return -1;
-    }
-    std::map<TDLObjectType, TDLObjectType> object_pair_config;
-    object_pair_config[TDLObjectType::OBJECT_TYPE_FACE] =
-        TDLObjectType::OBJECT_TYPE_PERSON;
-    context->tracker->setPairConfig(object_pair_config);
-  }
-
-  std::shared_ptr<Tracker> tracker = context->tracker;
+  std::map<TDLObjectType, TDLObjectType> object_pair_config;
+  object_pair_config[TDLObjectType::OBJECT_TYPE_FACE] =
+      TDLObjectType::OBJECT_TYPE_PERSON;
+  tracker->setPairConfig(object_pair_config);
   std::vector<ObjectBoxInfo> det_results;
   std::vector<TrackerInfo> track_results;
 
@@ -1344,8 +1164,6 @@ int32_t TDL_Tracking_Fuse(TDLHandle handle, uint64_t frame_id,
       box.y2 = face_meta->info[i].box.y2;
       box.score = face_meta->info[i].score;
       box.class_id = 0;
-      box.object_type = TDLObjectType::OBJECT_TYPE_FACE;
-
       det_results.push_back(box);
     }
     tracker->setImgSize(face_meta->width, face_meta->height);
@@ -1360,7 +1178,6 @@ int32_t TDL_Tracking_Fuse(TDLHandle handle, uint64_t frame_id,
       box.y2 = obj_meta->info[i].box.y2;
       box.score = obj_meta->info[i].score;
       box.class_id = obj_meta->info[i].class_id;
-      box.object_type = TDLObjectType::OBJECT_TYPE_PERSON;
       det_results.push_back(box);
     }
     tracker->setImgSize(obj_meta->width, obj_meta->height);
@@ -1382,9 +1199,7 @@ int32_t TDL_Tracking_Fuse(TDLHandle handle, uint64_t frame_id,
 
 int32_t TDL_SetSingleObjectTracking(TDLHandle handle, TDLImage image_handle,
                                     TDLObject *object_meta, int *set_values,
-                                    int size, uint64_t frame_id,
-                                    TDLTargetSearchTypeE frame_type,
-                                    const char *model_path) {
+                                    int size, TDLTargetSearchTypeE frame_type) {
   TDLContext *context = (TDLContext *)handle;
   if (context == nullptr) {
     return -1;
@@ -1397,9 +1212,6 @@ int32_t TDL_SetSingleObjectTracking(TDLHandle handle, TDLImage image_handle,
     context->tracker->setModel(sot_model);
   }
 
-  std::string model_path_str = (model_path != nullptr && model_path[0] != '\0')
-                                   ? std::string(model_path)
-                                   : std::string("");
   TDLImageContext *image_context = (TDLImageContext *)image_handle;
 
   if (set_values == nullptr) {
@@ -1419,14 +1231,13 @@ int32_t TDL_SetSingleObjectTracking(TDLHandle handle, TDLImage image_handle,
   }
 
   if (size == 1) {
-    return context->tracker->initialize(
-        image_context->image, bboxes, set_values[0], frame_id, model_path_str);
+    return context->tracker->initialize(image_context->image, bboxes,
+                                        set_values[0]);
   }
 
   if (size == 2) {
-    return context->tracker->initialize(image_context->image, bboxes,
-                                        set_values[0], set_values[1], frame_id,
-                                        frame_type, model_path_str);
+    return context->tracker->initialize(
+        image_context->image, bboxes, set_values[0], set_values[1], frame_type);
 
   } else if (size == 4) {
     ObjectBoxInfo init_bbox;
@@ -1437,7 +1248,7 @@ int32_t TDL_SetSingleObjectTracking(TDLHandle handle, TDLImage image_handle,
     init_bbox.score = 1.0f;
 
     return context->tracker->initialize(image_context->image, bboxes, init_bbox,
-                                        frame_id, frame_type, model_path_str);
+                                        frame_type);
   } else {
     LOGE("set_values size should be 1 or 2 or 4, but got %d", size);
     return -1;
@@ -1467,29 +1278,9 @@ int32_t TDL_SingleObjectTracking(TDLHandle handle, TDLImage image_handle,
     track_meta->info[0].bbox.y1 = tracker_info.box_info_.y1;
     track_meta->info[0].bbox.x2 = tracker_info.box_info_.x2;
     track_meta->info[0].bbox.y2 = tracker_info.box_info_.y2;
-    track_meta->info[0].score = tracker_info.box_info_.score;
   } else {
     LOGI("tracker_info.status_ is LOST");
   }
-  return 0;
-}
-
-int32_t TDL_SetSingleObjectTrackingUseKalman(TDLHandle handle,
-                                             bool use_kalman) {
-  TDLContext *context = (TDLContext *)handle;
-  if (context == nullptr) {
-    return -1;
-  }
-  if (context->tracker == nullptr) {
-    LOGI(" to init context->tracker \n");
-    context->tracker = TrackerFactory::createTracker(TrackerType::TDL_SOT);
-    std::shared_ptr<BaseModel> sot_model =
-        get_model(handle, TDLModel::TDL_MODEL_TRACKING_FEARTRACK);
-    if (sot_model != nullptr) {
-      context->tracker->setModel(sot_model);
-    }
-  }
-  context->tracker->setUseKalmanFilter(use_kalman);
   return 0;
 }
 
@@ -1534,132 +1325,6 @@ int32_t TDL_IntrusionDetection(TDLHandle handle, TDLPoints *regions,
 
   *is_intrusion = context->intrusion_detect->isIntrusion(bbox);
 
-  return 0;
-}
-
-int32_t TDL_DepthStereo(TDLHandle handle, const TDLModel model_id,
-                        TDLImage left_image_handle, TDLImage right_image_handle,
-                        TDLDepthLogits *depth_logist) {
-  std::shared_ptr<BaseModel> model = get_model(handle, model_id);
-  if (model == nullptr) {
-    return -1;
-  }
-
-  TDLImageContext *left_image_context = (TDLImageContext *)left_image_handle;
-  TDLImageContext *right_image_context = (TDLImageContext *)right_image_handle;
-
-  if (left_image_context == nullptr || left_image_context->image == nullptr) {
-    LOGE("Invalid left image handle");
-    return -1;
-  }
-
-  if (right_image_context == nullptr || right_image_context->image == nullptr) {
-    LOGE("Invalid right image handle");
-    return -1;
-  }
-
-  // Create a vector of vectors for stereo input
-  std::vector<std::vector<std::shared_ptr<BaseImage>>> input_images;
-  std::vector<std::shared_ptr<BaseImage>> stereo_pair;
-  stereo_pair.push_back(left_image_context->image);
-  stereo_pair.push_back(right_image_context->image);
-  input_images.push_back(stereo_pair);
-
-  std::vector<std::shared_ptr<ModelOutputInfo>> outputs;
-  int32_t ret = model->inference(input_images, outputs);
-  if (ret != 0) {
-    return ret;
-  }
-
-  if (outputs.empty()) {
-    LOGE("No output from model");
-    return -1;
-  }
-
-  std::shared_ptr<ModelOutputInfo> output = outputs[0];
-  if (output->getType() == ModelOutputType::DEPTH_ESTIMATION) {
-    ModelDepthInfo *depth_output = (ModelDepthInfo *)output.get();
-    depth_logist->w = depth_output->w;
-    depth_logist->h = depth_output->h;
-    depth_logist->logits = depth_output->logits;
-    // Transfer ownership to depth_logist
-    depth_output->logits = nullptr;
-  } else {
-    LOGE("Unsupported model output type: %d",
-         static_cast<int>(output->getType()));
-    return -1;
-  }
-
-  return 0;
-}
-
-int32_t TDL_SegMotionDetection(TDLHandle handle, const TDLModel model_id,
-                               TDLImage image_handle, uint32_t min_area,
-                               TDLObject *obj_meta) {
-  std::shared_ptr<BaseModel> model = get_model(handle, model_id);
-  if (model == nullptr) {
-    return -1;
-  }
-  if (obj_meta == nullptr) {
-    LOGE("Invalid obj_meta");
-    return -1;
-  }
-
-  TDLImageContext *image_context = (TDLImageContext *)image_handle;
-  if (image_context == nullptr || image_context->image == nullptr) {
-    LOGE("Invalid image handle");
-    return -1;
-  }
-
-  std::vector<std::shared_ptr<BaseImage>> images;
-  images.push_back(image_context->image);
-
-  std::shared_ptr<ModelOutputInfo> output;
-
-  // Set model parameters
-  std::map<std::string, float> parameters = {{"min_area", min_area}};
-
-  int32_t ret = model->inference(image_context->image, output, parameters);
-  if (ret != 0) {
-    return ret;
-  }
-  if (output == nullptr) {
-    LOGE("No output from model");
-    return -1;
-  }
-
-  if (output->getType() ==
-      ModelOutputType::OBJECT_DETECTION_WITH_SEGMENTATION) {
-    ModelBoxSegmentationInfo *seg_output =
-        (ModelBoxSegmentationInfo *)output.get();
-    const size_t num_boxes = seg_output->box_seg.size();
-    if (num_boxes == 0) {
-      obj_meta->size = 0;
-      obj_meta->width = image_context->image->getWidth();
-      obj_meta->height = image_context->image->getHeight();
-      return 0;
-    }
-
-    if (obj_meta->info != NULL && obj_meta->size < num_boxes) {
-      TDL_ReleaseObjectMeta(obj_meta);
-    }
-    TDL_InitObjectMeta(obj_meta, num_boxes, 0);
-    for (size_t i = 0; i < num_boxes; i++) {
-      obj_meta->info[i].box.x1 = seg_output->box_seg[i].x1;
-      obj_meta->info[i].box.y1 = seg_output->box_seg[i].y1;
-      obj_meta->info[i].box.x2 = seg_output->box_seg[i].x2;
-      obj_meta->info[i].box.y2 = seg_output->box_seg[i].y2;
-      obj_meta->info[i].class_id = seg_output->box_seg[i].class_id;
-      obj_meta->info[i].score = seg_output->box_seg[i].score;
-    }
-  } else {
-    LOGE("Unsupported model output type: %d",
-         static_cast<int>(output->getType()));
-    return -1;
-  }
-
-  obj_meta->width = image_context->image->getWidth();
-  obj_meta->height = image_context->image->getHeight();
   return 0;
 }
 
@@ -1756,14 +1421,13 @@ int32_t TDL_MotionDetection(TDLHandle handle, TDLImage background,
 
 #endif
 
-#ifndef DISABLE_APP_PIPELINE
 /*******************************************
  *          APP API implementation         *
  *******************************************/
 
 int32_t TDL_APP_Init(TDLHandle handle, const char *task,
                      const char *config_file, char ***channel_names,
-                     uint8_t *channel_size, bool skip_input_alloc) {
+                     uint8_t *channel_size) {
   TDLContext *context = (TDLContext *)handle;
   int ret = 0;
   if (context == nullptr) {
@@ -1771,8 +1435,7 @@ int32_t TDL_APP_Init(TDLHandle handle, const char *task,
   }
 
   if (context->app_task == nullptr) {
-    context->app_task =
-        AppFactory::createAppTask(task, config_file, skip_input_alloc);
+    context->app_task = AppFactory::createAppTask(task, config_file);
     if (context->app_task == nullptr) {
       LOGE("Failed to create app_task\n");
       return -1;
@@ -1855,39 +1518,6 @@ int32_t TDL_APP_SetFrame(TDLHandle handle, const char *channel_name,
   }
 }
 
-int32_t TDL_APP_GetRegisteredID(TDLHandle handle, uint64_t track_id) {
-  TDLContext *context = (TDLContext *)handle;
-  if (context == nullptr || context->app_task == nullptr) {
-    return -1;
-  }
-
-  std::string task_name = context->app_task->getTaskName();
-  std::vector<std::string> channel_names = context->app_task->getChannelNames();
-
-  for (const auto &channel_name : channel_names) {
-    std::shared_ptr<ObjectSnapshot> snapshot_comp = nullptr;
-
-    if (task_name == "face_capture") {
-      snapshot_comp =
-          (std::dynamic_pointer_cast<FaceCaptureApp>(context->app_task))
-              ->getSnapshot(channel_name);
-    } else if (task_name == "face_pet_capture") {
-      snapshot_comp =
-          (std::dynamic_pointer_cast<FacePetCaptureApp>(context->app_task))
-              ->getSnapshot(channel_name);
-    }
-
-    if (snapshot_comp) {
-      int registered_id = snapshot_comp->getRegisteredID(track_id);
-      if (registered_id != -1) {
-        return registered_id;
-      }
-    }
-  }
-
-  return -1;
-}
-
 int32_t TDL_APP_Capture(TDLHandle handle, const char *channel_name,
                         TDLCaptureInfo *capture_info) {
   TDLContext *context = (TDLContext *)handle;
@@ -1912,179 +1542,12 @@ int32_t TDL_APP_Capture(TDLHandle handle, const char *channel_name,
     return -1;
   }
 
-  std::string task_name = context->app_task->getTaskName();
-
-  if (context->encoder == nullptr) {
-    if (task_name == "face_capture") {
-      context->encoder =
-          (std::dynamic_pointer_cast<FaceCaptureApp>(context->app_task))
-              ->getImageEncoder(std::string(channel_name));
-    } else if (task_name == "face_pet_capture") {
-      context->encoder =
-          (std::dynamic_pointer_cast<FacePetCaptureApp>(context->app_task))
-              ->getImageEncoder(std::string(channel_name));
-    } else {
-      LOGE("task_name %s is not supported\n", task_name);
-      return -1;
-    }
-
-    if (context->encoder == nullptr) {
-      LOGW("image encoder not init\n");
-    }
-  }
-
   Packet result;
   ret = context->app_task->getResult(std::string(channel_name), result);
   if (ret != 0) {
     printf("get result failed\n");
     context->app_task->removeChannel(std::string(channel_name));
     return 1;
-  }
-
-  if (task_name == "face_capture") {
-    std::shared_ptr<FaceCaptureResult> ori_capture_info =
-        result.get<std::shared_ptr<FaceCaptureResult>>();
-    if (ori_capture_info == nullptr) {
-      printf("capture_info is nullptr\n");
-      return 1;
-    }
-
-    capture_info->frame_id = ori_capture_info->frame_id;
-    capture_info->frame_width = ori_capture_info->frame_width;
-    capture_info->frame_height = ori_capture_info->frame_height;
-    capture_info->source_width =
-        ori_capture_info->frame_width;  // Fallback for face_capture
-    capture_info->source_height =
-        ori_capture_info->frame_height;  // Fallback for face_capture
-
-    if (ori_capture_info->image) {
-      TDLImageContext *image_context = new TDLImageContext();
-      image_context->image = ori_capture_info->image;
-      capture_info->image = (TDLImage)image_context;
-    }
-
-    if (ori_capture_info->face_boxes.size() >
-        0) {  // face_meta from object detection without landmarks
-      TDL_InitFaceMeta(&capture_info->face_meta,
-                       ori_capture_info->face_boxes.size(), 0);
-      capture_info->face_meta.width = capture_info->frame_width;
-      capture_info->face_meta.height = capture_info->frame_height;
-      for (size_t i = 0; i < ori_capture_info->face_boxes.size(); i++) {
-        capture_info->face_meta.info[i].box.x1 =
-            ori_capture_info->face_boxes[i].x1;
-        capture_info->face_meta.info[i].box.y1 =
-            ori_capture_info->face_boxes[i].y1;
-        capture_info->face_meta.info[i].box.x2 =
-            ori_capture_info->face_boxes[i].x2;
-        capture_info->face_meta.info[i].box.y2 =
-            ori_capture_info->face_boxes[i].y2;
-        capture_info->face_meta.info[i].score =
-            ori_capture_info->face_boxes[i].score;
-      }
-    }
-
-    TDL_InitObjectMeta(&capture_info->person_meta,
-                       ori_capture_info->person_boxes.size(), 0);
-    for (int i = 0; i < ori_capture_info->person_boxes.size(); i++) {
-      capture_info->person_meta.info[i].box.x1 =
-          ori_capture_info->person_boxes[i].x1;
-      capture_info->person_meta.info[i].box.y1 =
-          ori_capture_info->person_boxes[i].y1;
-      capture_info->person_meta.info[i].box.x2 =
-          ori_capture_info->person_boxes[i].x2;
-      capture_info->person_meta.info[i].box.y2 =
-          ori_capture_info->person_boxes[i].y2;
-      capture_info->person_meta.info[i].class_id =
-          ori_capture_info->person_boxes[i].class_id;
-      capture_info->person_meta.info[i].score =
-          ori_capture_info->person_boxes[i].score;
-    }
-
-    TDL_InitTrackMeta(&capture_info->track_meta,
-                      ori_capture_info->track_results.size());
-    for (int i = 0; i < ori_capture_info->track_results.size(); i++) {
-      TrackerInfo track_info = ori_capture_info->track_results[i];
-      capture_info->track_meta.info[i].id = track_info.track_id_;
-      capture_info->track_meta.info[i].bbox.x1 = track_info.box_info_.x1;
-      capture_info->track_meta.info[i].bbox.x2 = track_info.box_info_.x2;
-      capture_info->track_meta.info[i].bbox.y1 = track_info.box_info_.y1;
-      capture_info->track_meta.info[i].bbox.y2 = track_info.box_info_.y2;
-
-      if (track_info.obj_idx_ != -1) {
-        if (track_info.box_info_.object_type ==
-            TDLObjectType::OBJECT_TYPE_FACE) {
-          capture_info->face_meta.info[track_info.obj_idx_].track_id =
-              track_info.track_id_;
-        } else if (track_info.box_info_.object_type ==
-                   TDLObjectType::OBJECT_TYPE_PERSON) {
-          capture_info->person_meta
-              .info[track_info.obj_idx_ - ori_capture_info->face_boxes.size()]
-              .track_id = track_info.track_id_;
-        }
-      }
-    }
-
-    capture_info->snapshot_size = ori_capture_info->face_snapshots.size();
-    if (capture_info->snapshot_size > 0) {
-      capture_info->snapshot_info = (TDLSnapshotInfo *)malloc(
-          capture_info->snapshot_size * sizeof(TDLSnapshotInfo));
-      memset(capture_info->snapshot_info, 0,
-             capture_info->snapshot_size * sizeof(TDLSnapshotInfo));
-      capture_info->features = (TDLFeature *)malloc(
-          capture_info->snapshot_size * sizeof(TDLFeature));
-      memset(capture_info->features, 0,
-             capture_info->snapshot_size * sizeof(TDLFeature));
-
-      for (int i = 0; i < capture_info->snapshot_size; i++) {
-        capture_info->snapshot_info[i].quality =
-            ori_capture_info->face_snapshots[i].quality;
-        capture_info->snapshot_info[i].snapshot_frame_id =
-            ori_capture_info->face_snapshots[i].snapshot_frame_id;
-        capture_info->snapshot_info[i].track_id =
-            ori_capture_info->face_snapshots[i].track_id;
-
-        if (ori_capture_info->face_snapshots[i].object_image) {
-          TDLImageContext *object_image_context = new TDLImageContext();
-          object_image_context->image =
-              ori_capture_info->face_snapshots[i].object_image;
-          capture_info->snapshot_info[i].object_image =
-              (TDLImage)object_image_context;
-
-          capture_info->snapshot_info[i].ori_box.x1 =
-              ori_capture_info->face_snapshots[i].object_box_info.x1;
-          capture_info->snapshot_info[i].ori_box.y1 =
-              ori_capture_info->face_snapshots[i].object_box_info.y1;
-          capture_info->snapshot_info[i].ori_box.x2 =
-              ori_capture_info->face_snapshots[i].object_box_info.x2;
-          capture_info->snapshot_info[i].ori_box.y2 =
-              ori_capture_info->face_snapshots[i].object_box_info.y2;
-
-          if (ori_capture_info->face_snapshots[i].encoded_full_image.size()) {
-            if (!capture_info->snapshot_info[i].encoded_full_image) {
-              capture_info->snapshot_info[i].encoded_full_image =
-                  (uint8_t *)malloc(ori_capture_info->face_snapshots[i]
-                                        .encoded_full_image.size() *
-                                    sizeof(uint8_t));
-            }
-            memcpy(
-                capture_info->snapshot_info[i].encoded_full_image,
-                ori_capture_info->face_snapshots[i].encoded_full_image.data(),
-                ori_capture_info->face_snapshots[i].encoded_full_image.size());
-            capture_info->snapshot_info[i].full_length =
-                ori_capture_info->face_snapshots[i].encoded_full_image.size();
-          }
-
-          capture_info->snapshot_info[i].object_type =
-              TDLObjectTypeE::TDL_OBJECT_TYPE_FACE;
-        }
-      }
-    }
-
-    return 0;
-
-  } else if (task_name != "face_pet_capture") {
-    LOGE(" Invalid task_name: %s!\n", task_name);
-    return -1;
   }
 
   std::shared_ptr<FacePetCaptureResult> ori_capture_info =
@@ -2097,8 +1560,6 @@ int32_t TDL_APP_Capture(TDLHandle handle, const char *channel_name,
   capture_info->frame_id = ori_capture_info->frame_id;
   capture_info->frame_width = ori_capture_info->frame_width;
   capture_info->frame_height = ori_capture_info->frame_height;
-  capture_info->source_width = ori_capture_info->source_width;
-  capture_info->source_height = ori_capture_info->source_height;
 
   if (ori_capture_info->image) {
     TDLImageContext *image_context = new TDLImageContext();
@@ -2186,8 +1647,6 @@ int32_t TDL_APP_Capture(TDLHandle handle, const char *channel_name,
            capture_info->snapshot_size * sizeof(TDLSnapshotInfo));
     capture_info->features =
         (TDLFeature *)malloc(capture_info->snapshot_size * sizeof(TDLFeature));
-    memset(capture_info->features, 0,
-           capture_info->snapshot_size * sizeof(TDLFeature));
 
     for (int i = 0; i < capture_info->snapshot_size; i++) {
       capture_info->snapshot_info[i].quality =
@@ -2196,10 +1655,8 @@ int32_t TDL_APP_Capture(TDLHandle handle, const char *channel_name,
           ori_capture_info->face_snapshots[i].snapshot_frame_id;
       capture_info->snapshot_info[i].track_id =
           ori_capture_info->face_snapshots[i].track_id;
-      capture_info->snapshot_info[i].pair_track_id =
-          ori_capture_info->face_snapshots[i].pair_track_id;
-      capture_info->snapshot_info[i].registered_id =
-          ori_capture_info->face_snapshots[i].registered_id;
+      std::vector<float> feature = ori_capture_info->face_features.at(
+          ori_capture_info->face_snapshots[i].track_id);
 
       if (ori_capture_info->face_snapshots[i].object_image) {
         TDLImageContext *object_image_context = new TDLImageContext();
@@ -2207,123 +1664,42 @@ int32_t TDL_APP_Capture(TDLHandle handle, const char *channel_name,
             ori_capture_info->face_snapshots[i].object_image;
         capture_info->snapshot_info[i].object_image =
             (TDLImage)object_image_context;
+      }
 
-        capture_info->snapshot_info[i].ori_box.x1 =
-            ori_capture_info->face_snapshots[i].object_box_info.x1;
-        capture_info->snapshot_info[i].ori_box.y1 =
-            ori_capture_info->face_snapshots[i].object_box_info.y1;
-        capture_info->snapshot_info[i].ori_box.x2 =
-            ori_capture_info->face_snapshots[i].object_box_info.x2;
-        capture_info->snapshot_info[i].ori_box.y2 =
-            ori_capture_info->face_snapshots[i].object_box_info.y2;
+      auto face_attribute = ori_capture_info->face_attributes[i];
+      capture_info->snapshot_info[i].male =
+          face_attribute
+                      [TDLObjectAttributeType::OBJECT_ATTRIBUTE_HUMAN_GENDER] >
+                  0.5
+              ? 1
+              : 0;
+      capture_info->snapshot_info[i].glass =
+          face_attribute
+                      [TDLObjectAttributeType::OBJECT_ATTRIBUTE_HUMAN_GLASSES] >
+                  0.5
+              ? 1
+              : 0;
+      capture_info->snapshot_info[i].age =
+          (int)(face_attribute
+                    [TDLObjectAttributeType::OBJECT_ATTRIBUTE_HUMAN_AGE] *
+                100);
+      capture_info->snapshot_info[i].emotion = (int)face_attribute
+          [TDLObjectAttributeType::OBJECT_ATTRIBUTE_HUMAN_EMOTION];
 
-        if (ori_capture_info->face_snapshots[i].encoded_full_image.size()) {
-          if (!capture_info->snapshot_info[i].encoded_full_image) {
-            capture_info->snapshot_info[i].encoded_full_image =
-                (uint8_t *)malloc(ori_capture_info->face_snapshots[i]
-                                      .encoded_full_image.size() *
-                                  sizeof(uint8_t));
-          }
-          memcpy(capture_info->snapshot_info[i].encoded_full_image,
-                 ori_capture_info->face_snapshots[i].encoded_full_image.data(),
-                 ori_capture_info->face_snapshots[i].encoded_full_image.size());
-          capture_info->snapshot_info[i].full_length =
-              ori_capture_info->face_snapshots[i].encoded_full_image.size();
-        }
+      if (feature.size() == 0) {
+        LOGE("face feature size = 0!\n");
+        return -1;
+      }
 
-        if (ori_capture_info->face_snapshots[i].object_box_info.object_type !=
-            TDLObjectType::OBJECT_TYPE_FACE) {
-          capture_info->snapshot_info[i].object_type =
-              TDLObjectTypeE::TDL_OBJECT_TYPE_PERSON;
-
-          if (ori_capture_info->features.count(
-                  ori_capture_info->face_snapshots[i].track_id) != 0) {
-            std::vector<float> feature = ori_capture_info->features.at(
-                ori_capture_info->face_snapshots[i].track_id);
-
-            if (feature.size() == 0) {
-              LOGE("person image feature size = 0!\n");
-              return -1;
-            }
-            capture_info->features[i].size = feature.size();
-            capture_info->features[i].type = TDL_TYPE_FP32;
-            // 将 float* 转换改为 int8_t*，匹配 ptr 的类型声明
-            capture_info->features[i].ptr =
-                (int8_t *)malloc(feature.size() * sizeof(float));
-            memcpy(capture_info->features[i].ptr, feature.data(),
-                   feature.size() * sizeof(float));
-          }
-          continue;
-        } else {
-          capture_info->snapshot_info[i].object_type =
-              TDLObjectTypeE::TDL_OBJECT_TYPE_FACE;
-        }
-
-        if (ori_capture_info->features.count(
-                ori_capture_info->face_snapshots[i].track_id) == 0) {
-          LOGE("face feature not found!\n");
-          return -1;
-        }
-
-        std::vector<float> feature = ori_capture_info->features.at(
-            ori_capture_info->face_snapshots[i].track_id);
-
-        if (feature.size() == 0) {
-          LOGE("face feature size = 0!\n");
-          return -1;
-        }
-
-        capture_info->features[i].size = feature.size();
-        capture_info->features[i].type = TDL_TYPE_INT8;
-        capture_info->features[i].ptr =
-            (int8_t *)malloc(feature.size() * sizeof(int8_t));
-        for (int j = 0; j < feature.size(); j++) {
-          capture_info->features[i].ptr[j] = (int)feature[j];
-        }
-
-        auto face_attribute = ori_capture_info->face_attributes.at(
-            ori_capture_info->face_snapshots[i].track_id);
-        capture_info->snapshot_info[i].male =
-            face_attribute[TDLObjectAttributeType::
-                               OBJECT_ATTRIBUTE_HUMAN_GENDER] > 0.5
-                ? 1
-                : 0;
-        capture_info->snapshot_info[i].glass =
-            face_attribute[TDLObjectAttributeType::
-                               OBJECT_ATTRIBUTE_HUMAN_GLASSES] > 0.5
-                ? 1
-                : 0;
-        capture_info->snapshot_info[i].age =
-            (int)(face_attribute
-                      [TDLObjectAttributeType::OBJECT_ATTRIBUTE_HUMAN_AGE] *
-                  100);
-        capture_info->snapshot_info[i].emotion = (int)face_attribute
-            [TDLObjectAttributeType::OBJECT_ATTRIBUTE_HUMAN_EMOTION];
+      capture_info->features[i].size = feature.size();
+      capture_info->features[i].type = TDL_TYPE_INT8;
+      capture_info->features[i].ptr =
+          (int8_t *)malloc(feature.size() * sizeof(int8_t));
+      for (int j = 0; j < feature.size(); j++) {
+        capture_info->features[i].ptr[j] = (int)feature[j];
       }
     }
   }
-  return 0;
-}
-
-int32_t TDL_APP_SetFaceID(TDLHandle handle, const char *channel_name,
-                          uint64_t face_track_id, uint64_t person_track_id,
-                          int registered_id) {
-  TDLContext *context = (TDLContext *)handle;
-  if (context == nullptr) {
-    return -1;
-  }
-  if (context->snapshot_comp == nullptr) {
-    context->snapshot_comp =
-        (std::dynamic_pointer_cast<FacePetCaptureApp>(context->app_task))
-            ->getSnapshot(std::string(channel_name));
-
-    if (context->snapshot_comp == nullptr) {
-      LOGE("snapshot_comp is not init\n");
-      return -1;
-    }
-  }
-  context->snapshot_comp->setFaceID(face_track_id, person_track_id,
-                                    registered_id);
   return 0;
 }
 
@@ -2399,8 +1775,6 @@ int32_t TDL_APP_ObjectCounting(TDLHandle handle, const char *channel_name,
           consumer_counting_result->object_boxes[i].y2;
       object_counting_info->object_meta.info[i].score =
           consumer_counting_result->object_boxes[i].score;
-      object_counting_info->object_meta.info[i].class_id =
-          consumer_counting_result->object_boxes[i].class_id;
       object_counting_info->object_meta.info[i].is_cross = false;
     }
   }
@@ -2458,282 +1832,3 @@ int32_t TDL_APP_ObjectCountingSetLine(TDLHandle handle,
     return -1;
   }
 }
-
-int32_t TDL_APP_FallDetection(TDLHandle handle, const char *channel_name,
-                              TDLCaptureInfo *capture_info) {
-  TDLContext *context = (TDLContext *)handle;
-  int ret = 0;
-  if (context == nullptr) {
-    return -1;
-  }
-  if (context->app_task == nullptr) {
-    LOGE("app_task is not init\n");
-    return -1;
-  }
-
-  int processing_channel_num = context->app_task->getProcessingChannelNum();
-  if (processing_channel_num == 0) {
-    printf("no processing channel\n");
-    return 2;
-  }
-  if ((context->app_task->getChannelNodeName(std::string(channel_name), 0) ==
-       "video_node") ==
-      context->app_task->isExternalFrameChannel(std::string(channel_name))) {
-    LOGE("only one of TDLImage and video_node should be set!");
-    return -1;
-  }
-
-  Packet result;
-  ret = context->app_task->getResult(std::string(channel_name), result);
-  if (ret != 0) {
-    printf("get result failed\n");
-    context->app_task->removeChannel(std::string(channel_name));
-    return 1;
-  }
-
-  std::shared_ptr<FallDetectionResult> det_info =
-      result.get<std::shared_ptr<FallDetectionResult>>();
-  if (det_info == nullptr) {
-    printf("det_info is nullptr\n");
-    return 1;
-  }
-
-  capture_info->frame_id = det_info->frame_id;
-  capture_info->frame_width = det_info->frame_width;
-  capture_info->frame_height = det_info->frame_height;
-
-  if (det_info->image) {
-    TDLImageContext *image_context = new TDLImageContext();
-    image_context->image = det_info->image;
-    capture_info->image = (TDLImage)image_context;
-  }
-
-  if (det_info->person_boxes_keypoints.size() <= 0) {
-    LOGI("person_boxes_keypoints.size() is 0\n");
-    return 0;
-  }
-
-  TDL_InitObjectMeta(&capture_info->person_meta,
-                     det_info->person_boxes_keypoints.size(),
-                     det_info->person_boxes_keypoints[0].landmarks_x.size());
-  for (int i = 0; i < det_info->person_boxes_keypoints.size(); i++) {
-    capture_info->person_meta.info[i].box.x1 =
-        det_info->person_boxes_keypoints[i].x1;
-    capture_info->person_meta.info[i].box.y1 =
-        det_info->person_boxes_keypoints[i].y1;
-    capture_info->person_meta.info[i].box.x2 =
-        det_info->person_boxes_keypoints[i].x2;
-    capture_info->person_meta.info[i].box.y2 =
-        det_info->person_boxes_keypoints[i].y2;
-    capture_info->person_meta.info[i].class_id =
-        det_info->person_boxes_keypoints[i].class_id;
-    capture_info->person_meta.info[i].score =
-        det_info->person_boxes_keypoints[i].score;
-
-    for (size_t j = 0;
-         j < det_info->person_boxes_keypoints[i].landmarks_x.size(); j++) {
-      capture_info->person_meta.info[i].landmark_properity[j].x =
-          det_info->person_boxes_keypoints[i].landmarks_x[j];
-      capture_info->person_meta.info[i].landmark_properity[j].y =
-          det_info->person_boxes_keypoints[i].landmarks_y[j];
-      capture_info->person_meta.info[i].landmark_properity[j].score =
-          det_info->person_boxes_keypoints[i].landmarks_score[j];
-    }
-  }
-
-  for (auto &t : det_info->track_results) {
-    if (t.obj_idx_ != -1) {
-      capture_info->person_meta.info[t.obj_idx_].falling =
-          bool(det_info->det_results.at(t.track_id_));
-      capture_info->person_meta.info[t.obj_idx_].track_id = t.track_id_;
-    }
-  }
-  return 0;
-}
-
-int32_t TDL_APP_HumanPoseSmooth(TDLHandle handle, const char *channel_name,
-                                TDLCaptureInfo *capture_info) {
-  TDLContext *context = (TDLContext *)handle;
-  int ret = 0;
-  if (context == nullptr) {
-    return -1;
-  }
-  if (context->app_task == nullptr) {
-    LOGE("app_task is not init\n");
-    return -1;
-  }
-
-  int processing_channel_num = context->app_task->getProcessingChannelNum();
-  if (processing_channel_num == 0) {
-    printf("no processing channel\n");
-    return 2;
-  }
-  if ((context->app_task->getChannelNodeName(std::string(channel_name), 0) ==
-       "video_node") ==
-      context->app_task->isExternalFrameChannel(std::string(channel_name))) {
-    LOGE("only one of TDLImage and video_node should be set!");
-    return -1;
-  }
-
-  Packet result;
-  ret = context->app_task->getResult(std::string(channel_name), result);
-  if (ret != 0) {
-    printf("get result failed\n");
-    context->app_task->removeChannel(std::string(channel_name));
-    return 1;
-  }
-
-  std::shared_ptr<HumanPoseResult> det_info =
-      result.get<std::shared_ptr<HumanPoseResult>>();
-  if (det_info == nullptr) {
-    printf("det_info is nullptr\n");
-    return 1;
-  }
-
-  capture_info->frame_id = det_info->frame_id;
-  capture_info->frame_width = det_info->frame_width;
-  capture_info->frame_height = det_info->frame_height;
-
-  if (det_info->image) {
-    TDLImageContext *image_context = new TDLImageContext();
-    image_context->image = det_info->image;
-    capture_info->image = (TDLImage)image_context;
-  }
-
-  if (det_info->person_boxes_keypoints.size() <= 0) {
-    LOGI("person_boxes_keypoints.size() is 0\n");
-    return 0;
-  }
-
-  TDL_InitObjectMeta(&capture_info->person_meta,
-                     det_info->person_boxes_keypoints.size(),
-                     det_info->person_boxes_keypoints[0].landmarks_x.size());
-  for (int i = 0; i < det_info->person_boxes_keypoints.size(); i++) {
-    capture_info->person_meta.info[i].box.x1 =
-        det_info->person_boxes_keypoints[i].x1;
-    capture_info->person_meta.info[i].box.y1 =
-        det_info->person_boxes_keypoints[i].y1;
-    capture_info->person_meta.info[i].box.x2 =
-        det_info->person_boxes_keypoints[i].x2;
-    capture_info->person_meta.info[i].box.y2 =
-        det_info->person_boxes_keypoints[i].y2;
-    capture_info->person_meta.info[i].class_id =
-        det_info->person_boxes_keypoints[i].class_id;
-    capture_info->person_meta.info[i].score =
-        det_info->person_boxes_keypoints[i].score;
-
-    for (size_t j = 0;
-         j < det_info->person_boxes_keypoints[i].landmarks_x.size(); j++) {
-      capture_info->person_meta.info[i].landmark_properity[j].x =
-          det_info->person_boxes_keypoints[i].landmarks_x[j];
-      capture_info->person_meta.info[i].landmark_properity[j].y =
-          det_info->person_boxes_keypoints[i].landmarks_y[j];
-      capture_info->person_meta.info[i].landmark_properity[j].score =
-          det_info->person_boxes_keypoints[i].landmarks_score[j];
-    }
-  }
-
-  for (auto &t : det_info->track_results) {
-    if (t.obj_idx_ != -1) {
-      capture_info->person_meta.info[t.obj_idx_].track_id = t.track_id_;
-    }
-  }
-
-  return 0;
-}
-
-int32_t TDL_APP_VehicleAdas(TDLHandle handle, const char *channel_name,
-                            TDLVehicleAdasInfo *adas_info) {
-  TDLContext *context = (TDLContext *)handle;
-  int ret = 0;
-  if (context == nullptr) {
-    return -1;
-  }
-  if (context->app_task == nullptr) {
-    LOGE("app_task is not init\n");
-    return -1;
-  }
-
-  int processing_channel_num = context->app_task->getProcessingChannelNum();
-  if (processing_channel_num == 0) {
-    printf("no processing channel\n");
-    return 2;
-  }
-  if ((context->app_task->getChannelNodeName(std::string(channel_name), 0) ==
-       "video_node") ==
-      context->app_task->isExternalFrameChannel(std::string(channel_name))) {
-    LOGE("only one of TDLImage and video_node should be set!");
-    return -1;
-  }
-
-  Packet result;
-  ret = context->app_task->getResult(std::string(channel_name), result);
-  if (ret != 0) {
-    printf("get result failed\n");
-    context->app_task->removeChannel(std::string(channel_name));
-    return 1;
-  }
-
-  std::shared_ptr<VehicleAdasResult> adas_result =
-      result.get<std::shared_ptr<VehicleAdasResult>>();
-  if (adas_result == nullptr) {
-    printf("adas_result is nullptr\n");
-    return 1;
-  }
-
-  adas_info->frame_id = adas_result->frame_id;
-  adas_info->frame_width = adas_result->frame_width;
-  adas_info->frame_height = adas_result->frame_height;
-
-  if (adas_result->image) {
-    TDLImageContext *image_context = new TDLImageContext();
-    image_context->image = adas_result->image;
-    adas_info->image = (TDLImage)image_context;
-  } else {
-    adas_info->image = NULL;
-  }
-
-  // Map ADAS objects
-  uint32_t obj_size = (uint32_t)adas_result->objects.size();
-  adas_info->adas_objects.size = obj_size;
-  if (obj_size > 0) {
-    adas_info->adas_objects.info = (TDLVehicleAdasObjectInfo *)malloc(
-        obj_size * sizeof(TDLVehicleAdasObjectInfo));
-    for (uint32_t i = 0; i < obj_size; i++) {
-      auto &obj = adas_result->objects[i];
-      adas_info->adas_objects.info[i].track_id = obj.track_id;
-      adas_info->adas_objects.info[i].box.x1 = obj.info.x1;
-      adas_info->adas_objects.info[i].box.y1 = obj.info.y1;
-      adas_info->adas_objects.info[i].box.x2 = obj.info.x2;
-      adas_info->adas_objects.info[i].box.y2 = obj.info.y2;
-      adas_info->adas_objects.info[i].class_id = obj.info.class_id;
-      adas_info->adas_objects.info[i].score = obj.info.score;
-      adas_info->adas_objects.info[i].distance = obj.distance;
-      adas_info->adas_objects.info[i].speed = obj.speed;
-      adas_info->adas_objects.info[i].state = static_cast<int>(obj.state);
-    }
-  } else {
-    adas_info->adas_objects.info = NULL;
-  }
-
-  // Map lane meta
-  adas_info->lane_meta.lane_state = adas_result->lane_state.lane_state;
-  uint32_t lane_size = (uint32_t)adas_result->lane_lines.size();
-  adas_info->lane_meta.size = lane_size;
-  if (lane_size > 0) {
-    adas_info->lane_meta.lines = (TDLVehicleAdasLaneLine *)malloc(
-        lane_size * sizeof(TDLVehicleAdasLaneLine));
-    for (uint32_t i = 0; i < lane_size; i++) {
-      adas_info->lane_meta.lines[i].x1 = adas_result->lane_lines[i].x1;
-      adas_info->lane_meta.lines[i].y1 = adas_result->lane_lines[i].y1;
-      adas_info->lane_meta.lines[i].x2 = adas_result->lane_lines[i].x2;
-      adas_info->lane_meta.lines[i].y2 = adas_result->lane_lines[i].y2;
-    }
-  } else {
-    adas_info->lane_meta.lines = NULL;
-  }
-
-  return 0;
-}
-
-#endif

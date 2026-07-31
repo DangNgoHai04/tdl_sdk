@@ -19,9 +19,8 @@ T getNodeData(const std::string &node_name, PtrFrameInfo &frame_info) {
 }
 
 FaceCaptureApp::FaceCaptureApp(const std::string &task_name,
-                               const std::string &json_config,
-                               bool skip_input_alloc)
-    : AppTask(task_name, json_config, skip_input_alloc) {}
+                               const std::string &json_config)
+    : AppTask(task_name, json_config) {}
 
 int32_t FaceCaptureApp::init() {
   std::string model_dir = json_config_.at("model_dir").get<std::string>();
@@ -132,26 +131,6 @@ int32_t FaceCaptureApp::release() {
   }
   pipeline_channels_.clear();
   return 0;
-}
-
-std::shared_ptr<ImageEncoder> FaceCaptureApp::getImageEncoder(
-    const std::string &pipeline_name) {
-  return pipeline_channels_[pipeline_name]
-      ->getNode("snapshot_node")
-      ->getWorker()
-      ->get<std::shared_ptr<ObjectSnapshot>>()
-      ->getImageEncoder();
-}
-
-std::shared_ptr<ObjectSnapshot> FaceCaptureApp::getSnapshot(
-    const std::string &pipeline_name) {
-  if (pipeline_channels_.find(pipeline_name) == pipeline_channels_.end()) {
-    return nullptr;
-  }
-  return pipeline_channels_[pipeline_name]
-      ->getNode("snapshot_node")
-      ->getWorker()
-      ->get<std::shared_ptr<ObjectSnapshot>>();
 }
 
 #ifdef VIDEO_ENABLE
@@ -524,13 +503,7 @@ std::shared_ptr<PipelineNode> FaceCaptureApp::getLandmarkDetectionNode(
 
 std::shared_ptr<PipelineNode> FaceCaptureApp::getSnapshotNode(
     const nlohmann::json &node_config) {
-  int vechn =
-      node_config.contains("vechn") ? node_config["vechn"].get<int>() : 0;
-  int encoder_mode = node_config.contains("encoder_mode")
-                         ? node_config["encoder_mode"].get<int>()
-                         : 1;
-  std::shared_ptr<ObjectSnapshot> snapshot =
-      std::make_shared<ObjectSnapshot>(vechn, encoder_mode);
+  std::shared_ptr<ObjectSnapshot> snapshot = std::make_shared<ObjectSnapshot>();
   snapshot->updateConfig(node_config);
   std::shared_ptr<PipelineNode> snapshot_node =
       std::make_shared<PipelineNode>(Packet::make(snapshot));

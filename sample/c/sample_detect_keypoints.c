@@ -136,13 +136,13 @@ int main(int argc, char *argv[]) {
 
   TDLHandle tdl_handle = TDL_CreateHandle(0);
 
-  ret = TDL_OpenModel(tdl_handle, model_id_d, detect_model, NULL, 0);
+  ret = TDL_OpenModel(tdl_handle, model_id_d, detect_model, NULL);
   if (ret != 0) {
     printf("open hand keypoint model failed with %#x!\n", ret);
     goto exit0;
   }
 
-  ret = TDL_OpenModel(tdl_handle, model_id_k, kp_model, NULL, 0);
+  ret = TDL_OpenModel(tdl_handle, model_id_k, kp_model, NULL);
   if (ret != 0) {
     printf("open hand keypoint model failed with %#x!\n", ret);
     goto exit1;
@@ -201,29 +201,12 @@ int main(int argc, char *argv[]) {
           point[j].y = obj_meta.info[i].landmark_properity[j].y;
         }
       }
-
-      // save keypoints, for the input of sample_classification
-      // cls_keypoint_hand_gesture
-
-      // char kp_bin_file[256] = "";
-      // snprintf(kp_bin_file, sizeof(kp_bin_file), "%s_%d_keypoints.bin",
-      // basename, i); FILE *fp_bin = fopen(kp_bin_file, "wb"); if (fp_bin !=
-      // NULL) {
-      //   for (int j = 0; j < obj_meta.info[i].landmark_size; j++) {
-      //     float xy[2] = {point[j].x, point[j].y};
-      //     fwrite(xy, sizeof(float), 2, fp_bin);
-      //   }
-      //   fclose(fp_bin);
-      //   printf("saved keypoints to %s\n", kp_bin_file);
-      // }
-
       if (output_image2 != NULL) {
         if (i == 0) {
-          VisualizeRectangleFromFile(boxes, obj_meta.size, input_image,
-                                     output_image1);
+          VisualizeRectangle(boxes, obj_meta.size, input_image, output_image1);
         } else {
-          VisualizeRectangleFromFile(boxes, obj_meta.size, output_image1,
-                                     output_image1);
+          VisualizeRectangle(boxes, obj_meta.size, output_image1,
+                             output_image1);
         }
         char crop_image[128] = "";
         snprintf(crop_image, sizeof(crop_image), "%s%d.jpg", basename, i);
@@ -233,8 +216,8 @@ int main(int argc, char *argv[]) {
                     (int)round((0.25 * obj_meta.height) / 2);
         CropImage(cropX, cropY, obj_meta.width, obj_meta.height, output_image1,
                   crop_image);
-        VisualizePointFromFile(point, obj_meta.info[i].landmark_size,
-                               crop_image, crop_image);
+        VisualizePoint(point, obj_meta.info[i].landmark_size, crop_image,
+                       crop_image);
       }
     }
   }

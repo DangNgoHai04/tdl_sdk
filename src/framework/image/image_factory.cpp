@@ -14,8 +14,7 @@
 #endif
 std::shared_ptr<BaseImage> ImageFactory::createImage(
     uint32_t width, uint32_t height, ImageFormat imageFormat,
-    TDLDataType pixDataType, bool alloc_memory, InferencePlatform platform,
-    ImageType imageType) {
+    TDLDataType pixDataType, bool alloc_memory, InferencePlatform platform) {
   if (platform == InferencePlatform::UNKOWN ||
       platform == InferencePlatform::AUTOMATIC) {
     platform = CommonUtils::getPlatform();
@@ -51,8 +50,7 @@ std::shared_ptr<BaseImage> ImageFactory::createImage(
     not defined(__CMODEL_CV184X__)
       LOGI("create VPSSImage");
       return std::make_shared<VPSSImage>(width, height, imageFormat,
-                                         pixDataType, alloc_memory, nullptr,
-                                         imageType);
+                                         pixDataType, alloc_memory);
 #else
       return nullptr;
 #endif
@@ -284,9 +282,8 @@ std::shared_ptr<BaseImage> ImageFactory::alignFace(
   // 分支一：输入为 YUV420SP（NV12 或 NV21）
   if (image->getImageFormat() == ImageFormat::YUV420SP_VU ||
       image->getImageFormat() == ImageFormat::YUV420SP_UV) {
-    // YUV420SP 要求宽高为偶数，向下取整到合法值
-    const uint32_t width = image->getWidth() & ~1u;
-    const uint32_t height = image->getHeight() & ~1u;
+    const uint32_t width = image->getWidth();
+    const uint32_t height = image->getHeight();
 
     // 期望 image->getVirtualAddress()[0] = Y 平面首地址
     //       image->getVirtualAddress()[1] = UV/VU 平面首地址
@@ -374,32 +371,17 @@ std::shared_ptr<BaseImage> ImageFactory::alignLicensePlate(
     LOGE("Image is nullptr");
     return nullptr;
   }
-
-  // 允许支持的输入格式
   if (image->getImageFormat() != ImageFormat::BGR_PACKED &&
-      image->getImageFormat() != ImageFormat::RGB_PACKED &&
-      image->getImageFormat() != ImageFormat::YUV420SP_VU &&  // NV21
-      image->getImageFormat() != ImageFormat::YUV420SP_UV) {  // NV12
-    LOGE(
-        "only BGR_PACKED or RGB_PACKED or YUV420SP_VU/NV21 or YUV420SP_UV/NV12 "
-        "format is supported, current format:%d",
-        static_cast<int>(image->getImageFormat()));
+      image->getImageFormat() != ImageFormat::RGB_PACKED) {
+    LOGE("only BGR_PACKED or RGB_PACKED format is supported,current format:%d",
+         static_cast<int>(image->getImageFormat()));
     return nullptr;
   }
-
   int dst_img_width = 96;
   int dst_img_height = 24;
-
-  // 若输入为任一 YUV420SP，目标格式统一为 RGB_PACKED
-  ImageFormat dst_format =
-      (image->getImageFormat() == ImageFormat::YUV420SP_VU ||
-       image->getImageFormat() == ImageFormat::YUV420SP_UV)
-          ? ImageFormat::RGB_PACKED
-          : image->getImageFormat();
-
   std::shared_ptr<BaseImage> aligned_image = ImageFactory::createImage(
-      dst_img_width, dst_img_height, dst_format, TDLDataType::UINT8, false,
-      InferencePlatform::AUTOMATIC);
+      dst_img_width, dst_img_height, image->getImageFormat(),
+      TDLDataType::UINT8, false, InferencePlatform::AUTOMATIC);
   if (aligned_image == nullptr) {
     LOGE("Failed to create aligned image");
     return nullptr;
@@ -414,76 +396,12 @@ std::shared_ptr<BaseImage> ImageFactory::alignLicensePlate(
     return nullptr;
   }
 
-  LOGI("dstimg,width:%d,height:%d,stride:%d,addr:%lx", dst_img_width,
-       dst_img_height, aligned_image->getStrides()[0],
-       aligned_image->getVirtualAddress()[0]);
-
-  // 分支一：输入为 YUV420SP（NV12 或 NV21）
-  if (image->getImageFormat() == ImageFormat::YUV420SP_VU ||
-      image->getImageFormat() == ImageFormat::YUV420SP_UV) {
-    // YUV420SP 要求宽高为偶数，向下取整到合法值
-    const uint32_t width = image->getWidth() & ~1u;
-    const uint32_t height = image->getHeight() & ~1u;
-
-    size_t nv_size = static_cast<size_t>(width) * height * 3 / 2;
-    unsigned char* nv_data = (unsigned char*)malloc(nv_size);
-    if (!nv_data) {
-      LOGE("Failed to allocate NV buffer");
-      return nullptr;
-    }
-
-    // 拷贝 Y 平面
-    {
-      const uint8_t* src_y =
-          reinterpret_cast<const uint8_t*>(image->getVirtualAddress()[0]);
-      const int src_y_stride =
-          image->getStrides()[0] > 0 ? image->getStrides()[0] : (int)width;
-      uint8_t* dst_y = nv_data;
-      for (uint32_t r = 0; r < height; ++r) {
-        memcpy(dst_y + r * width, src_y + r * src_y_stride, width);
-      }
-    }
-
-    // 拷贝 UV（或 VU）平面
-    {
-      const uint8_t* src_uv =
-          reinterpret_cast<const uint8_t*>(image->getVirtualAddress()[1]);
-      const int src_uv_stride =
-          image->getStrides().size() > 1 && image->getStrides()[1] > 0
-              ? image->getStrides()[1]
-              : (int)width;
-      uint8_t* dst_uv = nv_data + width * height;
-      const uint32_t uv_rows = height / 2;
-      for (uint32_t r = 0; r < uv_rows; ++r) {
-        memcpy(dst_uv + r * width, src_uv + r * src_uv_stride, width);
-      }
-    }
-
-    cv::Mat nv_img(height + height / 2, width, CV_8UC1, nv_data);
-
-    int cvt_code = (image->getImageFormat() == ImageFormat::YUV420SP_UV)
-                       ? cv::COLOR_YUV2RGB_NV12   // NV12: YUV420SP_UV
-                       : cv::COLOR_YUV2RGB_NV21;  // NV21: YUV420SP_VU
-
-    cv::Mat rgb_img;
-    cv::cvtColor(nv_img, rgb_img, cvt_code);
-
-    LOGI("srcimg,width:%d,height:%d,stride:%zu,addr:%p", (int)width,
-         (int)height, rgb_img.step, rgb_img.data);
-
-    tdl_license_plate_warp_affine(
-        rgb_img.data, (int)rgb_img.step, (int)width, (int)height,
-        aligned_image->getVirtualAddress()[0], aligned_image->getStrides()[0],
-        dst_img_width, dst_img_height, src_landmark_xy);
-
-    free(nv_data);
-    return aligned_image;
-  }
-
-  // 分支二：输入为 BGR/RGB 打包
   LOGI("srcimg,width:%d,height:%d,stride:%d,addr:%lx", image->getWidth(),
        image->getHeight(), image->getStrides()[0],
        image->getVirtualAddress()[0]);
+  LOGI("dstimg,width:%d,height:%d,stride:%d,addr:%lx", dst_img_width,
+       dst_img_height, aligned_image->getStrides()[0],
+       aligned_image->getVirtualAddress()[0]);
 
   tdl_license_plate_warp_affine(
       image->getVirtualAddress()[0], image->getStrides()[0], image->getWidth(),
@@ -494,8 +412,7 @@ std::shared_ptr<BaseImage> ImageFactory::alignLicensePlate(
 }
 
 std::shared_ptr<BaseImage> ImageFactory::wrapVPSSFrame(void* vpss_frame,
-                                                       bool own_memory,
-                                                       bool is_preprocessed) {
+                                                       bool own_memory) {
 #if not defined(__BM168X__) && not defined(__CMODEL_CV181X__) && \
     not defined(__CMODEL_CV184X__)
   LOGI("create VPSSImage");
@@ -505,7 +422,7 @@ std::shared_ptr<BaseImage> ImageFactory::wrapVPSSFrame(void* vpss_frame,
   }
   (void)own_memory;
   VIDEO_FRAME_INFO_S* vpss_frame_info = (VIDEO_FRAME_INFO_S*)vpss_frame;
-  return std::make_shared<VPSSImage>(*vpss_frame_info, is_preprocessed);
+  return std::make_shared<VPSSImage>(*vpss_frame_info);
 #else
   LOGI("not support wrapImage on BM168X");
   return nullptr;
@@ -533,37 +450,34 @@ std::shared_ptr<BaseImage> ImageFactory::convertFromMat(cv::Mat& mat,
          mat.type());
     return nullptr;
   }
-
-#if defined(__BM168X__) || defined(__CMODEL_CV181X__) || \
-    defined(__CMODEL_CV184X__)
-  return std::make_shared<OpenCVImage>(mat, image_format);
-#else
   std::shared_ptr<BaseImage> image = ImageFactory::createImage(
       mat.cols, mat.rows, image_format, TDLDataType::UINT8, false);
   if (image == nullptr) {
     LOGE("Failed to create image");
     return nullptr;
   }
-
-  int32_t ret = image->allocateMemory();
-  if (ret != 0) {
-    LOGE("Failed to allocate memory");
-    return nullptr;
-  }
-  std::vector<uint8_t*> virtual_addresses = image->getVirtualAddress();
-  uint8_t* ptr_dst = virtual_addresses[0];
-  uint8_t* ptr_src = mat.data;
-  for (int r = 0; r < mat.rows; r++) {
-    uint8_t* dst = ptr_dst + r * image->getStrides()[0];
-    memcpy(dst, ptr_src + r * mat.step[0], mat.cols * 3);
-  }
-  ret = image->flushCache();
-  if (ret != 0) {
-    LOGE("Failed to flush cache");
-    return nullptr;
+  if (image->getImageType() == ImageType::OPENCV_FRAME) {
+    image = std::make_shared<OpenCVImage>(mat, image_format);
+  } else {
+    int32_t ret = image->allocateMemory();
+    if (ret != 0) {
+      LOGE("Failed to allocate memory");
+      return nullptr;
+    }
+    std::vector<uint8_t*> virtual_addresses = image->getVirtualAddress();
+    uint8_t* ptr_dst = virtual_addresses[0];
+    uint8_t* ptr_src = mat.data;
+    for (int r = 0; r < mat.rows; r++) {
+      uint8_t* dst = ptr_dst + r * image->getStrides()[0];
+      memcpy(dst, ptr_src + r * mat.step[0], mat.cols * 3);
+    }
+    ret = image->flushCache();
+    if (ret != 0) {
+      LOGE("Failed to flush cache");
+      return nullptr;
+    }
   }
   return image;
-#endif
 }
 
 int32_t ImageFactory::convertToMat(std::shared_ptr<BaseImage>& image,
@@ -573,18 +487,9 @@ int32_t ImageFactory::convertToMat(std::shared_ptr<BaseImage>& image,
     return -1;
   }
   if (image->getImageFormat() != ImageFormat::BGR_PACKED &&
-      image->getImageFormat() != ImageFormat::RGB_PACKED &&
-      image->getImageFormat() != ImageFormat::GRAY) {
-    LOGE(
-        "only BGR_PACKED or RGB_PACKED or GRAY format is "
-        "supported,current format:%d",
-        static_cast<int>(image->getImageFormat()));
-    return -1;
-  }
-  if (image->getImageFormat() == ImageFormat::GRAY &&
-      image->getPixDataType() != TDLDataType::UINT8) {
-    LOGE("only UINT8 GRAY image can be converted to cv::Mat, current type:%d",
-         static_cast<int>(image->getPixDataType()));
+      image->getImageFormat() != ImageFormat::RGB_PACKED) {
+    LOGE("only BGR_PACKED or RGB_PACKED format is supported,current format:%d",
+         static_cast<int>(image->getImageFormat()));
     return -1;
   }
 
@@ -594,10 +499,6 @@ int32_t ImageFactory::convertToMat(std::shared_ptr<BaseImage>& image,
   uint8_t* ptr_src = image->getVirtualAddress()[0];
   is_rgb = image->getImageFormat() == ImageFormat::RGB_PACKED;
 
-  if (image->getImageFormat() == ImageFormat::GRAY) {
-    mat = cv::Mat(height, width, CV_8UC1, ptr_src, stride);
-  } else {
-    mat = cv::Mat(height, width, CV_8UC3, ptr_src, stride);
-  }
+  mat = cv::Mat(height, width, CV_8UC3, ptr_src, stride);
   return 0;
 }

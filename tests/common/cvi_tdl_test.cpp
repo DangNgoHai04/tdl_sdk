@@ -64,7 +64,7 @@ bool CVI_TDLTestContext::setTestFlag(const std::string &test_flag) {
     test_flag_ = TestFlag::PERFORMANCE;
   } else if (test_flag == "generate_func") {
     test_flag_ = TestFlag::GENERATE_FUNCTION_RES;
-  } else if (test_flag == "generate_performance") {
+  } else if (test_flag == "generate_perf") {
     test_flag_ = TestFlag::GENERATE_PERFORMANCE_RES;
   } else {
     return false;
@@ -222,10 +222,16 @@ bool CVI_TDLModelTestSuite::checkToGetProcessResult(
     nlohmann::ordered_json &result) {
   CVI_TDLTestContext &context = CVI_TDLTestContext::getInstance();
   if (test_flag == TestFlag::GENERATE_FUNCTION_RES) {
-    result = getProcessResult();
-    if (result.empty()) {
-      LOGIP("results is empty,%s", context.getJsonFilePath().c_str());
+    if (m_json_object.find(platform) != m_json_object.end()) {
+      LOGIP("platform: %s is in json file %s, no need to generate",
+            platform.c_str(), context.getJsonFilePath().c_str());
       return false;
+    } else {
+      result = getProcessResult();
+      if (result.empty()) {
+        LOGIP("results is empty,%s", context.getJsonFilePath().c_str());
+        return false;
+      }
     }
   } else {
     result = m_json_object[platform];

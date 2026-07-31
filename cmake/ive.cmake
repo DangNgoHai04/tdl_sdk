@@ -1,4 +1,4 @@
-if(${CVI_PLATFORM} STREQUAL "BM1688" OR ${CVI_PLATFORM} STREQUAL "88a2")
+if(${CVI_PLATFORM} STREQUAL "BM1688" OR ${CVI_PLATFORM} STREQUAL "SOPHON")
     return()
 endif()
 
@@ -17,9 +17,11 @@ if(USE_TPU_IVE)
 
     add_definitions(-DUSE_TPU_IVE)
 
-    set(IVE_PATH ${CMAKE_INSTALL_PREFIX}/sample/ive)
+    if ("${CMAKE_BUILD_TYPE}" STREQUAL "Release")
+    set(IVE_PATH ${CMAKE_INSTALL_PREFIX}/sample/3rd/ive)
     install(DIRECTORY ${TPU_IVE_SDK_ROOT}/include/ DESTINATION ${IVE_PATH}/include)
     install(DIRECTORY ${TPU_IVE_SDK_ROOT}/lib DESTINATION ${IVE_PATH})
+    endif()
 else()
     # Use standalone IVE hardware
     set(IVE_INCLUDES ${MIDDLEWARE_SDK_ROOT}/include/)

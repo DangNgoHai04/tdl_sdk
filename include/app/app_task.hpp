@@ -18,10 +18,8 @@ class AppTask {
    *
    * @param task_name
    * @param json_config
-   * @param skip_input_alloc 是否跳过输入tensor内存分配
    */
-  AppTask(const std::string &task_name, const std::string &json_config_file,
-          bool skip_input_alloc = false);
+  AppTask(const std::string &task_name, const std::string &json_config_file);
   ~AppTask();
   std::vector<std::string> getChannelNames();
   std::string getChannelNodeName(const std::string &channel_name, size_t index);
@@ -37,24 +35,19 @@ class AppTask {
 
   virtual int32_t getResult(const std::string &pipeline_name,
                             Packet &result) = 0;
-  virtual std::string getTaskName() { return task_name_; }
   int send_interval = 1;
 
  protected:
-  std::shared_ptr<BaseModel> createModel(ModelType model_type);
-
   std::string task_name_;
   // one task could contain multiple pipeline channels
   std::map<std::string, std::shared_ptr<PipelineChannel>> pipeline_channels_;
   nlohmann::json json_config_;
-  bool skip_input_alloc_;  // 是否跳过输入tensor内存分配
 };
 
 class AppFactory {
  public:
   static std::shared_ptr<AppTask> createAppTask(
-      const std::string &task_name, const std::string &json_config_file,
-      bool skip_input_alloc = false);
+      const std::string &task_name, const std::string &json_config_file);
 };
 
 #endif

@@ -4,7 +4,6 @@ include_directories(
                     ${REPO_DIR}/include/
                     ${REPO_DIR}/include/framework
                     ${REPO_DIR}/include/components
-                    ${REPO_DIR}/include/nn
                     ${CMAKE_CURRENT_SOURCE_DIR}/../tracker
                     )
 

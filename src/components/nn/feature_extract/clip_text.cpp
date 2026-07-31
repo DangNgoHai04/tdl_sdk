@@ -12,7 +12,6 @@ void parse_feature_info(T *data, int num_elem, float qscale, float *features) {
 Clip_Text::Clip_Text() {
   net_param_.model_config.std = {255.0, 255.0, 255.0};
   net_param_.model_config.mean = {0.0, 0.0, 0.0};
-  net_param_.model_config.rgb_order = "gray";
 }
 
 Clip_Text::~Clip_Text() {}
@@ -30,7 +29,6 @@ int32_t Clip_Text::inference(
     std::vector<std::shared_ptr<ModelOutputInfo>> &out_datas,
     const std::map<std::string, float> &parameters) {
   for (auto &image : images) {
-    model_timer_.TicToc("runstart");
     // int32_t *temp_buffer = (int32_t *)image->getVirtualAddress()[0];
     int32_t *temp_buffer =
         reinterpret_cast<int32_t *>(image->getVirtualAddress()[0]);

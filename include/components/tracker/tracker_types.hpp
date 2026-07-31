@@ -2,7 +2,6 @@
 #define TDL_SDK_TRACKER_TYPES_HPP
 
 #include <memory>
-#include <string>
 #include "common/model_output_types.hpp"
 #include "common/object_type_def.hpp"
 #include "image/base_image.hpp"
@@ -19,7 +18,7 @@ class TrackerInfo {
   int matched_times_;
   // if -1, it is not matched with current detection
   int obj_idx_;
-  uint64_t pair_track_idx_;
+  int pair_track_idx_;
   uint64_t track_id_;
   float velocity_x_;
   float velocity_y_;
@@ -49,25 +48,18 @@ class Tracker {
 
   virtual int32_t initialize(const std::shared_ptr<BaseImage>& image,
                              const std::vector<ObjectBoxInfo>& detect_boxes,
-                             const ObjectBoxInfo& bbox, uint64_t frame_id,
-                             int frame_type,
-                             const std::string& model_path = "");
+                             const ObjectBoxInfo& bbox, int frame_type);
 
   virtual int32_t initialize(const std::shared_ptr<BaseImage>& image,
                              const std::vector<ObjectBoxInfo>& detect_boxes,
-                             float x, float y, uint64_t frame_id,
-                             int frame_type,
-                             const std::string& model_path = "");
+                             float x, float y, int frame_type);
 
   virtual int32_t initialize(const std::shared_ptr<BaseImage>& image,
                              const std::vector<ObjectBoxInfo>& detect_boxes,
-                             int index, uint64_t frame_id,
-                             const std::string& model_path = "");
+                             int index);
 
   virtual void setPairConfig(
       std::map<TDLObjectType, TDLObjectType> object_pair_config){};
-
-  virtual void setUseKalmanFilter(bool use) {}
 
   void setTrackConfig(const TrackerConfig& track_config);
 

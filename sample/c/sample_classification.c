@@ -10,14 +10,14 @@
 
 int get_model_info(char *model_path, TDLModel *model_index) {
   int ret = 0;
-
-  if (strstr(model_path, "cls_sound_babay_cry") != NULL &&
-      strstr(model_path, "cls_sound_babay_cry_8k") == NULL) {
+  if (strstr(model_path, "cls_sound_babay_cry") != NULL) {
     *model_index = TDL_MODEL_CLS_SOUND_BABAY_CRY;
-  } else if (strstr(model_path, "cls_sound") != NULL) {
-    *model_index = TDL_MODEL_CLS_SOUND_COMMAND;
   } else if (strstr(model_path, "cls_rgbliveness") != NULL) {
     *model_index = TDL_MODEL_CLS_RGBLIVENESS;
+  } else if (strstr(model_path, "cls_sound_dakaiqianlu") != NULL ||
+             strstr(model_path, "cls_sound_nihaoshiyun") != NULL ||
+             strstr(model_path, "cls_sound_xiaoaixiaoai") != NULL) {
+    *model_index = TDL_MODEL_CLS_SOUND_COMMAND;
   } else if (strstr(model_path, "cls_hand_gesture_128_128") != NULL) {
     *model_index = TDL_MODEL_CLS_HAND_GESTURE;
   } else if (strstr(model_path, "cls_keypoint_hand_gesture") != NULL) {
@@ -55,7 +55,6 @@ void print_usage(const char *prog_name) {
   printf("  -r, --sample-rate    Sample rate in Hz (bin mode)\n");
   printf("  -s, --seconds        Duration in seconds (bin mode)\n");
   printf("  -c, --count          Data count (bin mode)\n");
-  printf("  -j, --json_config    Path to model_factory.json\n");
   printf("  -h, --help           Display this help message\n");
 }
 
@@ -66,7 +65,6 @@ int main(int argc, char *argv[]) {
   char *sample_rate = NULL;
   char *seconds = NULL;
   char *data_count = NULL;
-  char *json_config = NULL;
 
   struct option long_options[] = {{"model_path", required_argument, 0, 'm'},
                                   {"input", required_argument, 0, 'i'},
@@ -74,13 +72,12 @@ int main(int argc, char *argv[]) {
                                   {"sample-rate", required_argument, 0, 'r'},
                                   {"seconds", required_argument, 0, 's'},
                                   {"count", required_argument, 0, 'c'},
-                                  {"json_config", required_argument, 0, 'j'},
                                   {"help", no_argument, 0, 'h'},
                                   {0, 0, 0, 0}};
 
   int opt;
   int option_index = 0;
-  while ((opt = getopt_long(argc, argv, "m:i:b:r:s:c:j:h", long_options,
+  while ((opt = getopt_long(argc, argv, "m:i:b:r:s:c:h", long_options,
                             &option_index)) != -1) {
     switch (opt) {
       case 'm':
@@ -100,9 +97,6 @@ int main(int argc, char *argv[]) {
         break;
       case 'c':
         data_count = optarg;
-        break;
-      case 'j':
-        json_config = optarg;
         break;
       case 'h':
         print_usage(argv[0]);
@@ -150,7 +144,7 @@ int main(int argc, char *argv[]) {
 
   TDLHandle tdl_handle = TDL_CreateHandle(0);
 
-  ret = TDL_OpenModel(tdl_handle, model_id, model_path, json_config, 0);
+  ret = TDL_OpenModel(tdl_handle, model_id, model_path, NULL);
   if (ret != 0) {
     printf("open model failed with %#x!\n", ret);
     goto exit0;

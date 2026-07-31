@@ -55,6 +55,6 @@ class BasePreprocessor {
 class PreprocessorFactory {
  public:
   static std::shared_ptr<BasePreprocessor> createPreprocessor(
-      InferencePlatform platform, const int device_id = 0);
+      InferencePlatform platform);
 };
 #endif  // BASE_PREPROCESSOR_H

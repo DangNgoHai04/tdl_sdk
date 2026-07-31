@@ -11,22 +11,19 @@ int32_t Tracker::setModel(std::shared_ptr<BaseModel> sot_model) { return 0; }
 
 int32_t Tracker::initialize(const std::shared_ptr<BaseImage>& image,
                             const std::vector<ObjectBoxInfo>& detect_boxes,
-                            const ObjectBoxInfo& bbox, uint64_t frame_id,
-                            int frame_type, const std::string& model_path) {
+                            const ObjectBoxInfo& bbox, int frame_type) {
   return 0;
 }
 
 int32_t Tracker::initialize(const std::shared_ptr<BaseImage>& image,
                             const std::vector<ObjectBoxInfo>& detect_boxes,
-                            float x, float y, uint64_t frame_id, int frame_type,
-                            const std::string& model_path) {
+                            float x, float y, int frame_type) {
   return 0;
 }
 
 int32_t Tracker::initialize(const std::shared_ptr<BaseImage>& image,
                             const std::vector<ObjectBoxInfo>& detect_boxes,
-                            int index, uint64_t frame_id,
-                            const std::string& model_path) {
+                            int index) {
   return 0;
 }
 

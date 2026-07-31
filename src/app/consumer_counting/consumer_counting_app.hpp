@@ -8,8 +8,7 @@
 class ConsumerCountingAPP : public AppTask {
  public:
   ConsumerCountingAPP(const std::string &task_name,
-                      const std::string &json_config,
-                      bool skip_input_alloc = false);
+                      const std::string &json_config);
   ~ConsumerCountingAPP() {}
 
   int32_t addPipeline(const std::string &pipeline_name,

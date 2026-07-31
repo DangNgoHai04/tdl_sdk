@@ -93,7 +93,7 @@ elseif("${MW_VER}" STREQUAL "v2")
 endif()
 
 string(TOLOWER ${CVI_PLATFORM} CVI_PLATFORM_LOWER)
-if("${CVI_PLATFORM}" STREQUAL "88a2")
+if("${CVI_PLATFORM}" STREQUAL "SOPHON")
   set(ISP_HEADER_PATH ${MIDDLEWARE_SDK_ROOT}/modules/isp/include/cv186x)
 else()
   set(ISP_HEADER_PATH ${MIDDLEWARE_SDK_ROOT}/include/isp/${CVI_PLATFORM_LOWER}/
@@ -106,6 +106,7 @@ set(MIDDLEWARE_INCLUDES ${ISP_HEADER_PATH}
                         ${MIDDLEWARE_SDK_ROOT}/include/
                         ${MIDDLEWARE_SDK_ROOT}/include/isp/
                         ${MIDDLEWARE_SDK_ROOT}/include/linux/
+                        ${KERNEL_ROOT}/include/
                         ${MIDDLEWARE_SDK_ROOT}/3rdparty/inih/
                         ${MIDDLEWARE_SDK_ROOT}/sample/common/
                         ${MIDDLEWARE_SDK_ROOT}/sample_app/common/
@@ -141,7 +142,7 @@ elseif(${CVI_PLATFORM} STREQUAL "CV184X")
     ${MIDDLEWARE_SDK_ROOT}/sample_app/common/sample_common_bin.o
     ${MIDDLEWARE_SDK_ROOT}/sample_app/common/sample_common_peripheral.o
     )
-elseif(${CVI_PLATFORM} STREQUAL "88a2")
+elseif(${CVI_PLATFORM} STREQUAL "SOPHON")
   set(MIDDLEWARE_OBJ
     ${MIDDLEWARE_SDK_ROOT}/sample/common/sample_common_platform.o
     ${MIDDLEWARE_SDK_ROOT}/sample/common/sample_common_sys.o
@@ -158,7 +159,7 @@ else()
 endif()
 
 # Set SAMPLE_LIBS based on platform
-if(${CVI_PLATFORM} STREQUAL "88a2")
+if(${CVI_PLATFORM} STREQUAL "SOPHON")
     set(MIDDLEWARE_LIBS 
         ${MIDDLEWARE_SDK_ROOT}/lib/libsys.so
         ${MIDDLEWARE_SDK_ROOT}/lib/libvi.so
@@ -209,7 +210,6 @@ elseif(${CVI_PLATFORM} STREQUAL "CV184X")
         ${MIDDLEWARE_SDK_ROOT}/lib/libvpss.so
         ${MIDDLEWARE_SDK_ROOT}/lib/libvo.so
         ${MIDDLEWARE_SDK_ROOT}/lib/libisp.so
-        ${MIDDLEWARE_SDK_ROOT}/lib/libisp_algo.so
         ${MIDDLEWARE_SDK_ROOT}/lib/libvdec.so
         ${MIDDLEWARE_SDK_ROOT}/lib/libvenc.so
         ${MIDDLEWARE_SDK_ROOT}/lib/libawb.so
@@ -227,7 +227,6 @@ elseif(${CVI_PLATFORM} STREQUAL "CV184X")
         ${MIDDLEWARE_SDK_ROOT}/lib/libvpss.a
         ${MIDDLEWARE_SDK_ROOT}/lib/libvo.a
         ${MIDDLEWARE_SDK_ROOT}/lib/libisp.a
-        ${MIDDLEWARE_SDK_ROOT}/lib/libisp_algo.a
         ${MIDDLEWARE_SDK_ROOT}/lib/libvdec.a
         ${MIDDLEWARE_SDK_ROOT}/lib/libvenc.a
         ${MIDDLEWARE_SDK_ROOT}/lib/libawb.a
@@ -241,10 +240,12 @@ elseif(${CVI_PLATFORM} STREQUAL "CV184X")
     if(${CONFIG_DUAL_OS} STREQUAL "OFF")
         set(MIDDLEWARE_LIBS
           ${MIDDLEWARE_LIBS}
+          ${MIDDLEWARE_SDK_ROOT}/lib/libisp_algo.so
           ${MIDDLEWARE_SDK_ROOT}/lib/libsns_full.so
           ${MIDDLEWARE_SDK_ROOT}/lib/libsensor_i2c.so)
         set(MIDDLEWARE_LIBS_STATIC
           ${MIDDLEWARE_LIBS_STATIC}
+          ${MIDDLEWARE_SDK_ROOT}/lib/libisp_algo.a
           ${MIDDLEWARE_SDK_ROOT}/lib/libsns_full.a
           ${MIDDLEWARE_SDK_ROOT}/lib/libsensor_i2c.a)
     endif()
@@ -285,7 +286,7 @@ else()
 
     # Additional libraries for v2
     if(${MW_VER} STREQUAL "v2")
-        if(${CVI_PLATFORM} MATCHES "^(CV|CMODEL)")
+        if(${CVI_PLATFORM} STRLESS "SOPHON")
             set(MIDDLEWARE_LIBS
                 ${MIDDLEWARE_SDK_ROOT}/lib/libsys.so
                 ${MIDDLEWARE_SDK_ROOT}/lib/libvi.so
@@ -350,9 +351,7 @@ set(MIDDLEWARE_AUDIO_LIBS
     ${MIDDLEWARE_SDK_ROOT}/lib/libcvi_dnvqe.so
     ${MIDDLEWARE_SDK_ROOT}/lib/libcvi_VoiceEngine.so
     ${MIDDLEWARE_SDK_ROOT}/lib/libcvi_RES1.so
-    ${MIDDLEWARE_SDK_ROOT}/lib/libtinyalsa.so
-    $<$<STREQUAL:${CVI_PLATFORM},CV180X>:${MIDDLEWARE_SDK_ROOT}/lib/3rd/libsbc.so>
-    $<$<STREQUAL:${CVI_PLATFORM},CV181X>:${MIDDLEWARE_SDK_ROOT}/lib/3rd/libsbc.so>)
+    ${MIDDLEWARE_SDK_ROOT}/lib/libtinyalsa.so)
 
 set(MIDDLEWARE_AUDIO_LIBS_STATIC
     "-Wl,--whole-archive"
@@ -362,8 +361,6 @@ set(MIDDLEWARE_AUDIO_LIBS_STATIC
     ${MIDDLEWARE_SDK_ROOT}/lib/libcvi_VoiceEngine.a
     ${MIDDLEWARE_SDK_ROOT}/lib/libcvi_RES1.a
     ${MIDDLEWARE_SDK_ROOT}/lib/libtinyalsa.a
-    $<$<STREQUAL:${CVI_PLATFORM},CV180X>:${MIDDLEWARE_SDK_ROOT}/lib/3rd/libsbc.a>
-    $<$<STREQUAL:${CVI_PLATFORM},CV181X>:${MIDDLEWARE_SDK_ROOT}/lib/3rd/libsbc.a>
     "-Wl,--no-whole-archive")
 
 message("MIDDLEWARE_INCLUDES: ${MIDDLEWARE_INCLUDES}")
@@ -374,12 +371,9 @@ message("MIDDLEWARE_AUDIO_LIBS: ${MIDDLEWARE_AUDIO_LIBS}")
 message("MIDDLEWARE_AUDIO_LIBS_STATIC: ${MIDDLEWARE_AUDIO_LIBS_STATIC}")
 
 
-set(MIDDLEWARE_PATH ${CMAKE_INSTALL_PREFIX}/sample/cvi_mpi)
-install(DIRECTORY ${MIDDLEWARE_SDK_ROOT}/include/ DESTINATION ${MIDDLEWARE_PATH}/include)
-if(${CVI_PLATFORM} STREQUAL "CV184X")
-  install(DIRECTORY ${MIDDLEWARE_SDK_ROOT}/sample_app/common/ DESTINATION ${MIDDLEWARE_PATH}/include)
-else()
+set(MIDDLEWARE_PATH ${CMAKE_INSTALL_PREFIX}/sample/3rd/middleware/${MW_VER})
+if("${CMAKE_BUILD_TYPE}" STREQUAL "Release")
+  install(DIRECTORY ${MIDDLEWARE_SDK_ROOT}/include/ DESTINATION ${MIDDLEWARE_PATH}/include)
   install(DIRECTORY ${MIDDLEWARE_SDK_ROOT}/sample/common/ DESTINATION ${MIDDLEWARE_PATH}/include)
+  install(DIRECTORY ${MIDDLEWARE_SDK_ROOT}/lib/ DESTINATION ${MIDDLEWARE_PATH}/lib)
 endif()
-install(DIRECTORY ${MIDDLEWARE_SDK_ROOT}/lib/ DESTINATION ${MIDDLEWARE_PATH}/lib)
-

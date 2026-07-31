@@ -12,9 +12,7 @@ set(SAMPLE_INCLUDES
     ${REPO_DIR}/include/components
     ${REPO_DIR}/include/nn
     ${REPO_DIR}/include/
-    ${REPO_DIR}/src/components/media_analysis
     ${REPO_DIR}/src/components/nn
-    ${REPO_DIR}/src/app
 )
 
 if(BUILD_SHARED)
@@ -49,19 +47,14 @@ if(("${CVI_PLATFORM}" STREQUAL "CV180X") OR
    ("${CVI_PLATFORM}" STREQUAL "CV182X") OR
    ("${CVI_PLATFORM}" STREQUAL "CV183X") OR
    ("${CVI_PLATFORM}" STREQUAL "CV184X") OR
-   ("${CVI_PLATFORM}" STREQUAL "88a2") OR
+   ("${CVI_PLATFORM}" STREQUAL "SOPHON") OR
    ("${CVI_PLATFORM}" STREQUAL "CMODEL_CV181X") OR
    ("${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X"))
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_qwenvl_process.cpp)
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_vidmulti.cpp)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_clip_mp4.cpp)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_mp4_face_detection.cpp)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_mp4_seg_motion.cpp)
 endif()
-
 if(NOT ("${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X") AND NOT ("${CVI_PLATFORM}" STREQUAL "CV184X"))
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_img_blend.cpp)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_img_blend_4way.cpp)
 endif()
 
 if(("${CVI_PLATFORM}" STREQUAL "CV180X") OR
@@ -74,8 +67,8 @@ if(("${CVI_PLATFORM}" STREQUAL "CV180X") OR
   endif()
 endif()
 
-if (NOT ("${CVI_PLATFORM}" STREQUAL "CV180X") AND
-    NOT ("${CVI_PLATFORM}" STREQUAL "CV181X") AND
+
+if (NOT ("${CVI_PLATFORM}" STREQUAL "CV181X") AND
     NOT ("${CVI_PLATFORM}" STREQUAL "CV184X") AND
     NOT ("${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X"))
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_img_motion_detection.cpp)
@@ -83,12 +76,10 @@ if (NOT ("${CVI_PLATFORM}" STREQUAL "CV180X") AND
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/camera/sample_vi_md.cpp)
 endif()
 
-if ("${CVI_PLATFORM}" STREQUAL "88a2" OR
+if ("${CVI_PLATFORM}" STREQUAL "SOPHON" OR
     "${CVI_PLATFORM}" STREQUAL "CMODEL_CV181X" OR
     "${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X")
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_api_client.cpp)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/app/sample_app_media_analysis.cpp)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/app/sample_app_identity_recognition.cpp)
 endif()
 
 
@@ -98,8 +89,6 @@ if (NOT ("${CVI_PLATFORM}" STREQUAL "CV180X") AND
     NOT ("${CVI_PLATFORM}" STREQUAL "CV183X") AND
     NOT ("${CVI_PLATFORM}" STREQUAL "CV184X"))
   list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_microphone_audio_asr.cpp)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_microphone_audio_vad_asr.cpp)
-  list(REMOVE_ITEM SAMPLE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/sample_paly_audio.cpp)
 endif()
 
 message(STATUS "SAMPLE_SRC_FILES:${SAMPLE_SRC_FILES}")
@@ -107,34 +96,14 @@ message(STATUS "SAMPLE_SRC_FILES:${SAMPLE_SRC_FILES}")
 foreach (fname ${SAMPLE_SRC_FILES})
   set(EXAMPLE_SRC_FILES ${EXAMPLE_SRC_FILES} ${fname})
   get_filename_component(name ${fname} NAME_WE)
-
-  string(FIND "${name}" "_asr" pos)
-  if(pos GREATER_EQUAL 0 AND DEFINED ENABLE_SPEECH_RECOGNITION AND NOT ENABLE_SPEECH_RECOGNITION)
-    continue()
-  endif()
-
-  string(FIND "${name}" "_vad" pos)
-  if(pos GREATER_EQUAL 0 AND DEFINED ENABLE_SPEECH_RECOGNITION AND NOT ENABLE_SPEECH_RECOGNITION)
-    continue()
-  endif()
-
-  string(FIND "${name}" "_app" pos)
-  if(pos GREATER_EQUAL 0 AND DEFINED ENABLE_APP_PIPELINE AND NOT ENABLE_APP_PIPELINE)
-    continue()
-  endif()
-
-
   add_executable(${name} ${fname})
 
   set(SAMPLE_LIBS ${CORE_LIBS} dl rt stdc++fs)
-  if(name MATCHES "api_client" OR name MATCHES "media_analysis" OR name MATCHES "identity_recognition")
+  if(name STREQUAL "sample_api_client")
     set(SAMPLE_LIBS ${EX_LIBS} ${CORE_LIBS} dl rt stdc++fs)
   elseif(name STREQUAL "sample_vi_md")
     set(SAMPLE_LIBS ${EX_LIBS} ${CORE_LIBS})
-  elseif(name MATCHES "microphone_audio" OR name MATCHES "paly_audio")
-    if(name MATCHES "paly_audio")
-      set(SAMPLE_LIBS ${SAMPLE_LIBS} ${EX_LIBS})
-    endif()
+  elseif(name MATCHES "microphone_audio")
     if(BUILD_SHARED)
       set(SAMPLE_LIBS ${SAMPLE_LIBS} ${MIDDLEWARE_AUDIO_LIBS})
     else()
@@ -143,6 +112,7 @@ foreach (fname ${SAMPLE_SRC_FILES})
   endif()
 
   target_link_libraries(${name} ${SAMPLE_LIBS})
+  target_link_options(${name} PUBLIC -Wl,-rpath=/mnt/system/lib -Wl,-rpath=/mnt/system/usr/lib -Wl,-rpath=/mnt/system/usr/lib/3rd)
   #strip
   if(NOT BUILD_SHARED)
     add_custom_command(TARGET ${name} POST_BUILD
@@ -151,3 +121,5 @@ foreach (fname ${SAMPLE_SRC_FILES})
   endif()
   install(TARGETS ${name} DESTINATION bin/cpp)
 endforeach ()
+
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/config DESTINATION .)
