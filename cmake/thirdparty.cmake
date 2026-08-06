@@ -17,37 +17,47 @@ elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "aarch64-none-linux-gnu.cmake")
   set(ARCHITECTURE "glibc_arm64")
 elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "aarch64-buildroot-linux-gnu.cmake")
   set(ARCHITECTURE "64bit")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "riscv64-linux-gnu.cmake")
+  set(ARCHITECTURE "glibc_riscv64")
 elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "riscv64-unknown-linux-gnu.cmake")
   set(ARCHITECTURE "glibc_riscv64")
 elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "riscv64-unknown-linux-musl.cmake")
   set(ARCHITECTURE "musl_riscv64")
 elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "x86_64-linux-gnu.cmake")
   set(ARCHITECTURE "x86_64")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-uclibc-linux.cmake")
+  set(ARCHITECTURE "uclibc")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-gnueabihf-linux.cmake")
+  set(ARCHITECTURE "32bit")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-aarch64-linux.cmake")
+  set(ARCHITECTURE "64bit")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-riscv64-linux.cmake")
+  set(ARCHITECTURE "glibc_riscv64")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-riscv64-musl.cmake")
+  set(ARCHITECTURE "musl_riscv64")
 else()
   message(FATAL_ERROR "No shrinked 3rd party library for ${CMAKE_TOOLCHAIN_FILE}")
 endif()
 
 # ===============Eigen===============
-if(EXISTS "${OSS_TARBALL_PATH}/eigen.tar.gz")
-  set(EIGEN_URL ${OSS_TARBALL_PATH}/eigen.tar.gz)
-elseif(EXISTS "${TOP_DIR}/oss/oss_release_tarball/${ARCHITECTURE}/eigen.tar.gz")
-  set(EIGEN_URL ${TOP_DIR}/oss/oss_release_tarball/${ARCHITECTURE}/eigen.tar.gz)
-elseif(IS_LOCAL)
-  set(EIGEN_URL ${3RD_PARTY_URL_PREFIX}/${ARCHITECTURE}/eigen.tar.gz)
-else()
-  set(EIGEN_URL ${TOP_DIR}/tdl_sdk/dependency/thirdparty/eigen.tar.gz)
-endif()
-message("EIGEN_URL:${EIGEN_URL},is_local:${IS_LOCAL}")
+#if (IS_LOCAL)
+#  set(EIGEN_URL ${3RD_PARTY_URL_PREFIX}${ARCHITECTURE}/eigen.tar.gz)
+#else()
+#  set(EIGEN_URL ${TOP_DIR}/tdl_sdk/dependency/thirdparty/eigen.tar.gz)
+#endif()
+#message("EIGEN_URL:${EIGEN_URL},is_local:${IS_LOCAL}")
 
 if (NOT IS_DIRECTORY  "${BUILD_DOWNLOAD_DIR}/libeigen-src")
   FetchContent_Declare(
     libeigen
-    URL ${EIGEN_URL}
+    GIT_REPOSITORY https://gitlab.com/libeigen/eigen.git
+    GIT_TAG bea7f7c582ab3c11a1e2773d6636aa87390a67a7 # nightly-20250926
   )
   FetchContent_MakeAvailable(libeigen)
   message("Content downloaded to ${libeigen_SOURCE_DIR}")
 endif()
-include_directories(${BUILD_DOWNLOAD_DIR}/libeigen-src/include/eigen3)
+#include_directories(${BUILD_DOWNLOAD_DIR}/libeigen-src/include/eigen3)
+include_directories(${BUILD_DOWNLOAD_DIR}/libeigen-src)
 # ===============Eigen===============
 
 # ===============kissfft===============
@@ -64,7 +74,8 @@ endif()
 if (NOT IS_DIRECTORY  "${BUILD_DOWNLOAD_DIR}/kissfft-src")
   FetchContent_Declare(
     kissfft
-    URL ${KISSFFT_URL}
+    GIT_REPOSITORY https://github.com/scpcom/kissfft.git
+    GIT_TAG 22afea2b5fb72a3581f5b13ac901cf3c7e67418e
   )
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)  # 确保全局PIC设置
   set(KISSFFT_TEST OFF CACHE BOOL "KISSFFT TEST")
@@ -117,16 +128,17 @@ else()
   set(KALDI_URL ${TOP_DIR}/tdl_sdk/dependency/thirdparty/kaldi-native-fbank.tar.gz)
 endif()
 
-if (NOT IS_DIRECTORY  "${BUILD_DOWNLOAD_DIR}/kaldi-native-fbank-src")
+if (NOT IS_DIRECTORY  "${BUILD_DOWNLOAD_DIR}/kaldi-native-fbank-src/kaldi-native-fbank/csrc")
   FetchContent_Declare(
     kaldi-native-fbank
-    URL ${KALDI_URL}
+    GIT_REPOSITORY https://github.com/scpcom/kaldi-native-fbank.git
+    GIT_TAG 947e6fff9dbf780b7c9b94fc996be1d5e6855f97
   )
   FetchContent_MakeAvailable(kaldi-native-fbank)
   message("Content downloaded to ${kaldi-native-fbank_SOURCE_DIR}")
 else()
   project(kaldi-native-fbank-src)
-  add_subdirectory(${BUILD_DOWNLOAD_DIR}/kaldi-native-fbank-src/)
+  add_subdirectory(${BUILD_DOWNLOAD_DIR}/kaldi-native-fbank-src/kaldi-native-fbank/csrc/)
 
 endif()
 
@@ -134,7 +146,7 @@ set(KISSFFT_STATIC_LIB  "${BUILD_DOWNLOAD_DIR}/kissfft-build/libkissfft-float.a"
 target_include_directories(kaldi-native-fbank-core PUBLIC ${KISSFFT_INCLUDES})
 target_link_libraries(kaldi-native-fbank-core ${KISSFFT_STATIC_LIB})
 
-set(FBANK_INCLUDES ${BUILD_DOWNLOAD_DIR}/kaldi-native-fbank-src)
+set(FBANK_INCLUDES ${BUILD_DOWNLOAD_DIR}/kaldi-native-fbank-src/kaldi-native-fbank/csrc)
 # ===============kaldi native fbank===============
 
 
@@ -154,7 +166,8 @@ set(INSTALL_GTEST OFF CACHE BOOL "Install GMOCK")
 if (NOT IS_DIRECTORY "${BUILD_DOWNLOAD_DIR}/googletest-src")
   FetchContent_Declare(
     googletest
-    URL ${GOOGLETEST_URL}
+    GIT_REPOSITORY https://github.com/google/googletest.git
+    GIT_TAG  e2239ee6043f73722e7aa812a459f54a28552929 # release-1.11.0
   )
   FetchContent_MakeAvailable(googletest)
   message("Content downloaded to ${googletest_SOURCE_DIR}")
@@ -183,11 +196,13 @@ if(NOT IS_DIRECTORY "${BUILD_DOWNLOAD_DIR}/nlohmannjson-src")
   FetchContent_Declare(
     nlohmannjson
     URL ${NLOHMANNJSON_URL}
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
+    GIT_TAG v3.11.3
   )
   FetchContent_MakeAvailable(nlohmannjson)
   message("Content downloaded to ${nlohmannjson_SOURCE_DIR}")
 endif()
-include_directories(${BUILD_DOWNLOAD_DIR}/nlohmannjson-src)
+include_directories(${BUILD_DOWNLOAD_DIR}/nlohmannjson-src/single_include/nlohmann)
 # ===============nlohmannjson===============
 
 if(NOT "${CVI_PLATFORM}" STREQUAL "CMODEL_CV181X" AND NOT "${CVI_PLATFORM}" STREQUAL "CMODEL_CV184X")
@@ -221,7 +236,11 @@ if(NOT "${CVI_PLATFORM}" STREQUAL "CMODEL_CV181X" AND NOT "${CVI_PLATFORM}" STRE
   # ===============libwebsockets===============
 
   # ===============openssl===============
-  if(EXISTS "${OSS_TARBALL_PATH}/openssl.tar.gz")
+  if(EXISTS "${OSS_TARBALL_PATH}/openssl3.0.tar.gz")
+    set(OPENSSL_URL ${OSS_TARBALL_PATH}/openssl3.0.tar.gz)
+  elseif(EXISTS "${TOP_DIR}/oss/oss_release_tarball/${ARCHITECTURE}/openssl3.0.tar.gz")
+    set(OPENSSL_URL ${TOP_DIR}/oss/oss_release_tarball/${ARCHITECTURE}/openssl3.0.tar.gz)
+  elseif(EXISTS "${OSS_TARBALL_PATH}/openssl.tar.gz")
     set(OPENSSL_URL ${OSS_TARBALL_PATH}/openssl.tar.gz)
   elseif(EXISTS "${TOP_DIR}/oss/oss_release_tarball/${ARCHITECTURE}/openssl.tar.gz")
     set(OPENSSL_URL ${TOP_DIR}/oss/oss_release_tarball/${ARCHITECTURE}/openssl.tar.gz)
@@ -322,7 +341,8 @@ endif()
 if(NOT IS_DIRECTORY "${BUILD_DOWNLOAD_DIR}/stb-src")
   FetchContent_Declare(
     stb
-    URL ${STB_URL}
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG origin/master
   )
   FetchContent_MakeAvailable(stb)
   message("Content downloaded to ${stb_SOURCE_DIR}")

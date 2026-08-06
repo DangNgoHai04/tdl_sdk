@@ -50,18 +50,34 @@ elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "aarch64-none-linux-gnu.cmake")
   set(ARCHITECTURE "glibc_arm64")
 elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "aarch64-buildroot-linux-gnu.cmake")
   set(ARCHITECTURE "64bit")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "riscv64-linux-gnu.cmake")
+  set(ARCHITECTURE "glibc_riscv64")
 elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "riscv64-unknown-linux-gnu.cmake")
   set(ARCHITECTURE "glibc_riscv64")
 elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "riscv64-unknown-linux-musl.cmake")
   set(ARCHITECTURE "musl_riscv64")
 elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "x86_64-linux-gnu.cmake")
   set(ARCHITECTURE "x86_64")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-uclibc-linux.cmake")
+  set(ARCHITECTURE "uclibc")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-gnueabihf-linux.cmake")
+  set(ARCHITECTURE "32bit")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-aarch64-linux.cmake")
+  set(ARCHITECTURE "64bit")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-riscv64-linux.cmake")
+  set(ARCHITECTURE "glibc_riscv64")
+elseif("${CMAKE_TOOLCHAIN_FILE}" MATCHES "toolchain-riscv64-musl.cmake")
+  set(ARCHITECTURE "musl_riscv64")
 else()
   message(FATAL_ERROR "No shrinked opencv library for ${CMAKE_TOOLCHAIN_FILE}")
 endif()
 
 
 if(ENABLE_OPENCV_4_5)
+
+  set(OPENCV_VERSION_MAJOR "4")
+  set(OPENCV_VERSION_MINOR "5")
+  set(OPENCV_VERSION_PATCH "0")
 
   if(EXISTS "${OSS_TARBALL_PATH}/opencv4.5.tar.gz")
     set(OPENCV_URL ${OSS_TARBALL_PATH}/opencv4.5.tar.gz)
@@ -72,7 +88,12 @@ if(ENABLE_OPENCV_4_5)
   else()
     message(FATAL_ERROR "Failed to find opencv4.5.tar.gz")
   endif()
+  set(DOWNLOAD_PATH "${BUILD_DOWNLOAD_DIR}/opencv-src/${ARCHITECTURE}/opencv4.5.tar.gz")
 else()
+
+  set(OPENCV_VERSION_MAJOR "3")
+  set(OPENCV_VERSION_MINOR "2")
+  set(OPENCV_VERSION_PATCH "0")
 
   if(EXISTS "${OSS_TARBALL_PATH}/opencv_aisdk.tar.gz")
     set(OPENCV_URL ${OSS_TARBALL_PATH}opencv_aisdk.tar.gz)
@@ -83,15 +104,43 @@ else()
   else()
     message(FATAL_ERROR "Failed to find opencv_aisdk.tar.gz")
   endif()
+  set(DOWNLOAD_PATH "${BUILD_DOWNLOAD_DIR}/opencv-src/${ARCHITECTURE}/opencv_aisdk.tar.gz")
 endif()
 
+set(OPENCV_VERSION_MM "${OPENCV_VERSION_MAJOR}.${OPENCV_VERSION_MINOR}")
+set(OPENCV_VERSION_STR "${OPENCV_VERSION_MAJOR}.${OPENCV_VERSION_MINOR}.${OPENCV_VERSION_PATCH}")
+
 if(NOT IS_DIRECTORY "${BUILD_DOWNLOAD_DIR}/opencv-src/lib")
-  FetchContent_Declare(
-    opencv
-    URL ${OPENCV_URL}
+  # Create the opencv-src directory if it doesn't exist
+  file(MAKE_DIRECTORY "${BUILD_DOWNLOAD_DIR}/opencv-src")
+
+  if(EXISTS "${OPENCV_URL}")
+    message(STATUS "Copying opencv from ${OPENCV_URL} to ${DOWNLOAD_PATH}")
+    execute_process(
+      COMMAND ${CMAKE_COMMAND} -E copy ${OPENCV_URL} ${DOWNLOAD_PATH}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+      RESULT_VARIABLE result
+    )
+
+    if(result EQUAL 0)
+      message(STATUS "opencv copied to ${DOWNLOAD_PATH}")
+    endif()
+  else()
+    FetchContent_Declare(
+      opencv
+      GIT_REPOSITORY https://github.com/sophgo/cvi_opencv.git
+      GIT_TAG origin/${ARCHITECTURE}
+    )
+    FetchContent_MakeAvailable(opencv)
+    message("Content downloaded to ${opencv_SOURCE_DIR}")
+  endif()
+
+  # Extract the tar.gz file
+  execute_process(
+    COMMAND ${CMAKE_COMMAND} -E tar xzf ${DOWNLOAD_PATH}
+    WORKING_DIRECTORY "${BUILD_DOWNLOAD_DIR}/opencv-src"
   )
-  FetchContent_MakeAvailable(opencv)
-  message("Content downloaded from ${OPENCV_URL} to ${opencv_SOURCE_DIR}")
+  message("Content extracted to ${BUILD_DOWNLOAD_DIR}/opencv-src")
 endif()
 set(OPENCV_ROOT ${BUILD_DOWNLOAD_DIR}/opencv-src)
 
@@ -160,12 +209,12 @@ else()
   set(OPENCV_PATH ${CMAKE_INSTALL_PREFIX}/sample/3rd/opencv)
 
   if ("${CMAKE_BUILD_TYPE}" STREQUAL "Release")
-    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_core.so.3.2.0 DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_core.so)
-    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_imgproc.so.3.2.0 DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_imgproc.so)
-    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_imgcodecs.so.3.2.0 DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_imgcodecs.so)
-    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_core.so.3.2.0 DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_core.so.3.2)
-    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_imgproc.so.3.2.0 DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_imgproc.so.3.2)
-    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_imgcodecs.so.3.2.0 DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_imgcodecs.so.3.2)
+    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_core.so.${OPENCV_VERSION_STR} DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_core.so)
+    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_imgproc.so.${OPENCV_VERSION_STR} DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_imgproc.so)
+    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_imgcodecs.so.${OPENCV_VERSION_STR} DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_imgcodecs.so)
+    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_core.so.${OPENCV_VERSION_STR} DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_core.so.${OPENCV_VERSION_MM})
+    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_imgproc.so.${OPENCV_VERSION_STR} DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_imgproc.so.${OPENCV_VERSION_MM})
+    install(PROGRAMS ${OPENCV_ROOT}/lib/libopencv_imgcodecs.so.${OPENCV_VERSION_STR} DESTINATION ${OPENCV_PATH}/lib RENAME libopencv_imgcodecs.so.${OPENCV_VERSION_MM})
   else()
     file(GLOB OPENCV_LIBS "${OPENCV_ROOT}/lib/*so*")
     install(FILES ${OPENCV_LIBS} DESTINATION ${OPENCV_PATH}/lib)
